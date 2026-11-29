@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { formatCurrencyPrice, LEVEL_LABELS_AR } from '../../lib/api';
+import { formatVirtualCredits, LEVEL_LABELS_AR } from '../../lib/api';
 import { SafeImage } from '../SafeImage';
 
 export interface CourseCardData {
@@ -94,7 +94,11 @@ export function CourseCard({ course, locale = 'ar' }: CourseCardProps) {
                 </span>
               )}
             <span className="font-mono-num font-bold text-[#102A43]">
-              {formatCurrencyPrice(course.price, course.currency || 'USD', locale)}
+              {Number(course.price) <= 0
+                ? isAr
+                  ? 'مجاناً'
+                  : 'Free'
+                : formatVirtualCredits(course.price, locale)}
             </span>
           </div>
         </div>

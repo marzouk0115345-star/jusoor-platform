@@ -43,6 +43,7 @@ export default function App() {
               <Route path="/center-dashboard" element={<CenterDashboardPage />} />
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/messages" element={<MessagesPage />} />
+              <Route path="/messages/:conversationId" element={<MessagesPage />} />
               <Route path="/profile" element={<ProfilePage />} />
               <Route path="/assistant" element={<AssistantPage />} />
               <Route path="/admin" element={<AdminPage />} />

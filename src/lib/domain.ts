@@ -1379,4 +1379,1104 @@ export function validateCoursePublishReadiness(params: {
   };
 }
 
+export const MAX_TASK_ATTACHMENT_BYTES = 10 * 1024 * 1024; // 10 MB per file
+export const MAX_TASK_ATTACHMENTS_COUNT = 10;
+export const MAX_TASK_ATTACHMENTS_TOTAL_BYTES = 30 * 1024 * 1024; // 30 MB per task
+
+export const ALLOWED_TASK_ATTACHMENT_EXTENSIONS = [
+  'pdf',
+  'doc',
+  'docx',
+  'ppt',
+  'pptx',
+  'xls',
+  'xlsx',
+  'txt',
+  'jpg',
+  'jpeg',
+  'png',
+  'zip',
+] as const;
+
+export type AllowedTaskAttachmentExtension =
+  (typeof ALLOWED_TASK_ATTACHMENT_EXTENSIONS)[number];
+
+export const TASK_ATTACHMENT_ACCEPT_ATTR =
+  '.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.jpg,.jpeg,.png,.zip';
+
+const BLOCKED_EXECUTABLE_OR_UNSAFE_EXTENSIONS = new Set([
+  'exe',
+  'msi',
+  'bat',
+  'cmd',
+  'com',
+  'scr',
+  'pif',
+  'vbs',
+  'vbe',
+  'js',
+  'jse',
+  'mjs',
+  'cjs',
+  'ps1',
+  'sh',
+  'bash',
+  'zsh',
+  'php',
+  'py',
+  'rb',
+  'pl',
+  'jar',
+  'dll',
+  'so',
+  'dylib',
+  'html',
+  'htm',
+  'svg',
+  'xml',
+  'hta',
+  'reg',
+  'app',
+  'dmg',
+  'deb',
+  'rpm',
+]);
+
+const BLOCKED_UNSAFE_MIMES = new Set([
+  'application/x-msdownload',
+  'application/x-msdos-program',
+  'application/x-executable',
+  'application/x-sh',
+  'application/x-shellscript',
+  'application/javascript',
+  'text/javascript',
+  'application/x-javascript',
+  'text/html',
+  'application/xhtml+xml',
+  'image/svg+xml',
+  'application/x-php',
+  'text/x-php',
+  'application/x-python-code',
+  'text/x-python',
+]);
+
+const TASK_ATTACHMENT_MIME_BY_EXT: Record<
+  AllowedTaskAttachmentExtension,
+  { canonical: string; accepted: Set<string>; labelAr: string }
+> = {
+  pdf: {
+    canonical: 'application/pdf',
+    accepted: new Set(['application/pdf', 'application/x-pdf']),
+    labelAr: 'ملف PDF',
+  },
+  doc: {
+    canonical: 'application/msword',
+    accepted: new Set(['application/msword', 'application/vnd.ms-word']),
+    labelAr: 'مستند Word',
+  },
+  docx: {
+    canonical:
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    accepted: new Set([
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/zip',
+    ]),
+    labelAr: 'مستند Word',
+  },
+  ppt: {
+    canonical: 'application/vnd.ms-powerpoint',
+    accepted: new Set(['application/vnd.ms-powerpoint']),
+    labelAr: 'عرض PowerPoint',
+  },
+  pptx: {
+    canonical:
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    accepted: new Set([
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      'application/zip',
+    ]),
+    labelAr: 'عرض PowerPoint',
+  },
+  xls: {
+    canonical: 'application/vnd.ms-excel',
+    accepted: new Set(['application/vnd.ms-excel']),
+    labelAr: 'ملف Excel',
+  },
+  xlsx: {
+    canonical:
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    accepted: new Set([
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/zip',
+    ]),
+    labelAr: 'ملف Excel',
+  },
+  txt: {
+    canonical: 'text/plain',
+    accepted: new Set(['text/plain']),
+    labelAr: 'ملف نصي',
+  },
+  jpg: {
+    canonical: 'image/jpeg',
+    accepted: new Set(['image/jpeg', 'image/jpg']),
+    labelAr: 'صورة JPEG',
+  },
+  jpeg: {
+    canonical: 'image/jpeg',
+    accepted: new Set(['image/jpeg', 'image/jpg']),
+    labelAr: 'صورة JPEG',
+  },
+  png: {
+    canonical: 'image/png',
+    accepted: new Set(['image/png']),
+    labelAr: 'صورة PNG',
+  },
+  zip: {
+    canonical: 'application/zip',
+    accepted: new Set([
+      'application/zip',
+      'application/x-zip-compressed',
+      'multipart/x-zip',
+    ]),
+    labelAr: 'ملف مضغوط ZIP',
+  },
+};
+
+export function sanitizeAttachmentDisplayName(fileName?: string | null): string {
+  const base = (fileName || '')
+    .split(/[/\\]/)
+    .pop()
+    ?.replace(/[\x00-\x1F\x7F<>:"|?*]+/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!base) return 'attachment';
+  return base.slice(0, 180);
+}
+
+export function getTaskAttachmentExtension(fileName?: string | null): string {
+  const clean = sanitizeAttachmentDisplayName(fileName);
+  const idx = clean.lastIndexOf('.');
+  if (idx <= 0 || idx === clean.length - 1) return '';
+  return clean.slice(idx + 1).trim().toLowerCase();
+}
+
+export function formatFileSizeAr(sizeBytes?: number | null): string {
+  if (sizeBytes === null || sizeBytes === undefined || !Number.isFinite(sizeBytes)) {
+    return 'غير محدد';
+  }
+  const bytes = Math.max(0, Number(sizeBytes));
+  if (bytes < 1024) {
+    return `${bytes} بايت`;
+  }
+  const kb = bytes / 1024;
+  if (kb < 1024) {
+    return `${kb < 10 ? kb.toFixed(1) : Math.round(kb)} كيلوبايت`;
+  }
+  const mb = kb / 1024;
+  return `${mb.toFixed(2)} ميجابايت`;
+}
+
+export type TaskAttachmentPreviewKind = 'image' | 'pdf' | 'text' | null;
+
+export function getTaskAttachmentPreviewKind(
+  extension?: string | null,
+  mimeType?: string | null
+): TaskAttachmentPreviewKind {
+  const ext = (extension || '').trim().toLowerCase();
+  const mime = (mimeType || '').trim().toLowerCase();
+  if (ext === 'png' || ext === 'jpg' || ext === 'jpeg' || mime === 'image/png' || mime === 'image/jpeg') {
+    return 'image';
+  }
+  if (ext === 'pdf' || mime === 'application/pdf') {
+    return 'pdf';
+  }
+  if (ext === 'txt' || mime === 'text/plain') {
+    return 'text';
+  }
+  return null;
+}
+
+export function isPreviewableTaskAttachment(
+  extension?: string | null,
+  mimeType?: string | null
+): boolean {
+  return getTaskAttachmentPreviewKind(extension, mimeType) !== null;
+}
+
+export function getTaskAttachmentVisualInfo(
+  extension?: string | null,
+  mimeType?: string | null
+): {
+  iconClass: string;
+  colorClass: string;
+  bgClass: string;
+  borderClass: string;
+  badgeText: string;
+  labelAr: string;
+} {
+  const ext = (extension || '').trim().toLowerCase();
+  const resolvedExt =
+    ext ||
+    (mimeType === 'application/pdf'
+      ? 'pdf'
+      : mimeType === 'image/png'
+      ? 'png'
+      : mimeType === 'image/jpeg'
+      ? 'jpg'
+      : mimeType === 'text/plain'
+      ? 'txt'
+      : 'file');
+
+  switch (resolvedExt) {
+    case 'pdf':
+      return {
+        iconClass: 'bi-file-earmark-pdf-fill',
+        colorClass: 'text-[#DC2626]',
+        bgClass: 'bg-[#FEF2F2]',
+        borderClass: 'border-[#FECACA]',
+        badgeText: 'PDF',
+        labelAr: 'ملف PDF',
+      };
+    case 'doc':
+    case 'docx':
+      return {
+        iconClass: 'bi-file-earmark-word-fill',
+        colorClass: 'text-[#1D4ED8]',
+        bgClass: 'bg-[#EFF6FF]',
+        borderClass: 'border-[#BFDBFE]',
+        badgeText: resolvedExt.toUpperCase(),
+        labelAr: 'مستند Word',
+      };
+    case 'ppt':
+    case 'pptx':
+      return {
+        iconClass: 'bi-file-earmark-slides-fill',
+        colorClass: 'text-[#EA580C]',
+        bgClass: 'bg-[#FFF7ED]',
+        borderClass: 'border-[#FED7AA]',
+        badgeText: resolvedExt.toUpperCase(),
+        labelAr: 'عرض PowerPoint',
+      };
+    case 'xls':
+    case 'xlsx':
+      return {
+        iconClass: 'bi-file-earmark-excel-fill',
+        colorClass: 'text-[#0F766E]',
+        bgClass: 'bg-[#E8F8F5]',
+        borderClass: 'border-[#99E2D8]',
+        badgeText: resolvedExt.toUpperCase(),
+        labelAr: 'ملف Excel',
+      };
+    case 'jpg':
+    case 'jpeg':
+    case 'png':
+      return {
+        iconClass: 'bi-file-earmark-image-fill',
+        colorClass: 'text-[#7C3AED]',
+        bgClass: 'bg-[#F5F3FF]',
+        borderClass: 'border-[#DDD6FE]',
+        badgeText: resolvedExt.toUpperCase(),
+        labelAr: 'صورة',
+      };
+    case 'zip':
+      return {
+        iconClass: 'bi-file-earmark-zip-fill',
+        colorClass: 'text-[#B45309]',
+        bgClass: 'bg-[#FFFBEB]',
+        borderClass: 'border-[#FDE68A]',
+        badgeText: 'ZIP',
+        labelAr: 'ملف مضغوط',
+      };
+    case 'txt':
+    default:
+      return {
+        iconClass: 'bi-file-earmark-text-fill',
+        colorClass: 'text-[#247BA0]',
+        bgClass: 'bg-[#EEF4FA]',
+        borderClass: 'border-[#C5D3E3]',
+        badgeText: resolvedExt.toUpperCase() || 'FILE',
+        labelAr: resolvedExt === 'txt' ? 'ملف نصي' : 'مرفق تعليمي',
+      };
+  }
+}
+
+export function validateTaskAttachmentMeta(input: {
+  fileName?: string | null;
+  mimeType?: string | null;
+  sizeBytes?: number | null;
+  existingCount?: number;
+  existingTotalBytes?: number;
+}): {
+  valid: boolean;
+  extension?: AllowedTaskAttachmentExtension;
+  canonicalMime?: string;
+  error?: string;
+} {
+  if (
+    input.existingCount !== undefined &&
+    input.existingCount >= MAX_TASK_ATTACHMENTS_COUNT
+  ) {
+    return {
+      valid: false,
+      error: `الحد الأقصى لعدد المرفقات في المهمة الواحدة هو ${MAX_TASK_ATTACHMENTS_COUNT} ملفات.`,
+    };
+  }
+
+  const ext = getTaskAttachmentExtension(input.fileName);
+  const mime = (input.mimeType || '').split(';')[0].trim().toLowerCase();
+
+  if (
+    (ext && BLOCKED_EXECUTABLE_OR_UNSAFE_EXTENSIONS.has(ext)) ||
+    (mime && BLOCKED_UNSAFE_MIMES.has(mime))
+  ) {
+    return {
+      valid: false,
+      error:
+        'نوع الملف غير مسموح به لأسباب أمنية. يُمنع رفع الملفات التنفيذية أو البرمجية.',
+    };
+  }
+
+  if (
+    !ext ||
+    !(ALLOWED_TASK_ATTACHMENT_EXTENSIONS as readonly string[]).includes(ext)
+  ) {
+    return {
+      valid: false,
+      error:
+        'صيغة الملف غير مدعومة. الصيغ المسموحة: PDF، DOC، DOCX، PPT، PPTX، XLS، XLSX، TXT، JPG، PNG، ZIP.',
+    };
+  }
+
+  const allowedExt = ext as AllowedTaskAttachmentExtension;
+  const meta = TASK_ATTACHMENT_MIME_BY_EXT[allowedExt];
+
+  if (
+    mime &&
+    mime !== 'application/octet-stream' &&
+    !meta.accepted.has(mime)
+  ) {
+    return {
+      valid: false,
+      error: 'نوع محتوى الملف لا يتطابق مع امتداده المعلن.',
+    };
+  }
+
+  const size = Number(input.sizeBytes ?? 0);
+  if (!Number.isFinite(size) || size <= 0) {
+    return {
+      valid: false,
+      error: 'الملف فارغ أو غير صالح للرفع.',
+    };
+  }
+
+  if (size > MAX_TASK_ATTACHMENT_BYTES) {
+    return {
+      valid: false,
+      error: 'حجم الملف الواحد يتجاوز الحد الأقصى المسموح به (10 ميجابايت).',
+    };
+  }
+
+  if (
+    input.existingTotalBytes !== undefined &&
+    input.existingTotalBytes + size > MAX_TASK_ATTACHMENTS_TOTAL_BYTES
+  ) {
+    return {
+      valid: false,
+      error: 'إجمالي حجم المرفقات للمهمة يتجاوز الحد الأقصى المسموح به (30 ميجابايت).',
+    };
+  }
+
+  return {
+    valid: true,
+    extension: allowedExt,
+    canonicalMime: meta.canonical,
+  };
+}
+
+export function detectTaskAttachmentSignature(
+  bytes: Uint8Array,
+  expectedExtension: AllowedTaskAttachmentExtension
+): { valid: boolean; error?: string } {
+  if (!bytes || bytes.length === 0) {
+    return { valid: false, error: 'الملف فارغ أو غير صالح.' };
+  }
+
+  // Always block binary executables (MZ / PE, ELF, Mach-O, shebang)
+  if (
+    (bytes.length >= 2 && bytes[0] === 0x4d && bytes[1] === 0x5a) || // MZ
+    (bytes.length >= 4 &&
+      bytes[0] === 0x7f &&
+      bytes[1] === 0x45 &&
+      bytes[2] === 0x4c &&
+      bytes[3] === 0x46) || // ELF
+    (bytes.length >= 2 && bytes[0] === 0x23 && bytes[1] === 0x21) // #!
+  ) {
+    return {
+      valid: false,
+      error: 'الملف يحتوي على ترويسة تنفيذية محظورة لأسباب أمنية.',
+    };
+  }
+
+  if (expectedExtension === 'pdf') {
+    const head = new TextDecoder('latin1').decode(bytes.subarray(0, 16));
+    if (!head.includes('%PDF-')) {
+      return { valid: false, error: 'محتوى الملف لا يطابق ملف PDF صالحاً.' };
+    }
+    return { valid: true };
+  }
+
+  if (expectedExtension === 'png') {
+    const isPng =
+      bytes.length >= 8 &&
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47 &&
+      bytes[4] === 0x0d &&
+      bytes[5] === 0x0a &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0x0a;
+    return isPng
+      ? { valid: true }
+      : { valid: false, error: 'محتوى الملف لا يطابق صورة PNG صالحة.' };
+  }
+
+  if (expectedExtension === 'jpg' || expectedExtension === 'jpeg') {
+    const isJpeg =
+      bytes.length >= 3 &&
+      bytes[0] === 0xff &&
+      bytes[1] === 0xd8 &&
+      bytes[2] === 0xff;
+    return isJpeg
+      ? { valid: true }
+      : { valid: false, error: 'محتوى الملف لا يطابق صورة JPEG صالحة.' };
+  }
+
+  if (
+    expectedExtension === 'zip' ||
+    expectedExtension === 'docx' ||
+    expectedExtension === 'pptx' ||
+    expectedExtension === 'xlsx'
+  ) {
+    const isZip =
+      bytes.length >= 4 &&
+      bytes[0] === 0x50 &&
+      bytes[1] === 0x4b &&
+      ((bytes[2] === 0x03 && bytes[3] === 0x04) ||
+        (bytes[2] === 0x05 && bytes[3] === 0x06) ||
+        (bytes[2] === 0x07 && bytes[3] === 0x08));
+    return isZip
+      ? { valid: true }
+      : {
+          valid: false,
+          error: 'بنية الملف لا تتطابق مع الصيغة المضغوطة أو مستندات Office المعلنة.',
+        };
+  }
+
+  if (
+    expectedExtension === 'doc' ||
+    expectedExtension === 'ppt' ||
+    expectedExtension === 'xls'
+  ) {
+    const isOle2 =
+      bytes.length >= 8 &&
+      bytes[0] === 0xd0 &&
+      bytes[1] === 0xcf &&
+      bytes[2] === 0x11 &&
+      bytes[3] === 0xe0 &&
+      bytes[4] === 0xa1 &&
+      bytes[5] === 0xb1 &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0xe1;
+    const isZipFallback =
+      bytes.length >= 4 &&
+      bytes[0] === 0x50 &&
+      bytes[1] === 0x4b &&
+      bytes[2] === 0x03 &&
+      bytes[3] === 0x04;
+    const isRtfDoc =
+      expectedExtension === 'doc' &&
+      bytes.length >= 5 &&
+      new TextDecoder('latin1').decode(bytes.subarray(0, 5)) === '{\\rtf';
+    return isOle2 || isZipFallback || isRtfDoc
+      ? { valid: true }
+      : {
+          valid: false,
+          error: 'محتوى الملف لا يطابق مستند Office صالحاً.',
+        };
+  }
+
+  if (expectedExtension === 'txt') {
+    for (let i = 0; i < Math.min(bytes.length, 8192); i++) {
+      if (bytes[i] === 0x00) {
+        return {
+          valid: false,
+          error: 'الملف النصي يحتوي على بيانات ثنائية غير صالحة.',
+        };
+      }
+    }
+    try {
+      new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch {
+      return {
+        valid: false,
+        error: 'ترميز الملف النصي غير صالح (المطلوب نص UTF-8).',
+      };
+    }
+    return { valid: true };
+  }
+
+  return { valid: false, error: 'صيغة الملف غير مدعومة.' };
+}
+
+export function canUserAccessTaskAttachments(params: {
+  isAuthenticated: boolean;
+  isAdmin: boolean;
+  callerUserId?: number | null;
+  callerRoles: string[];
+  taskOwnerUserId: number;
+  taskOwnerStatus: string;
+  taskStatus: string;
+  isOfferedOrAcceptedTeacher: boolean;
+}): boolean {
+  if (!params.isAuthenticated || !params.callerUserId) {
+    return false;
+  }
+  if (params.isAdmin) {
+    return true;
+  }
+  if (params.callerUserId === params.taskOwnerUserId) {
+    return true;
+  }
+  if (params.isOfferedOrAcceptedTeacher) {
+    return true;
+  }
+  if (params.taskOwnerStatus !== 'ACTIVE') {
+    return false;
+  }
+  const isOpenMarketplace =
+    params.taskStatus === 'OPEN' || params.taskStatus === 'OFFERS_RECEIVED';
+  const isProvider = params.callerRoles.some((r) =>
+    ['TEACHER', 'MENTOR', 'EXPERT'].includes(r)
+  );
+  return isOpenMarketplace && isProvider;
+}
+
+export function canUserManageTaskAttachments(params: {
+  isAuthenticated: boolean;
+  isAdmin: boolean;
+  callerUserId?: number | null;
+  taskOwnerUserId: number;
+  taskStatus: string;
+}): boolean {
+  if (!params.isAuthenticated || !params.callerUserId) {
+    return false;
+  }
+  if (!params.isAdmin && params.callerUserId !== params.taskOwnerUserId) {
+    return false;
+  }
+  if (params.taskStatus === 'COMPLETED' || params.taskStatus === 'CANCELLED') {
+    return false;
+  }
+  return true;
+}
+
+export type MessageAttachmentKind = 'FILE' | 'IMAGE' | 'VIDEO';
+
+export const MAX_MESSAGE_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_MESSAGE_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_MESSAGE_VIDEO_BYTES = 25 * 1024 * 1024; // 25 MB
+export const MAX_MESSAGE_ATTACHMENTS_COUNT = 5;
+export const MAX_MESSAGE_ATTACHMENTS_TOTAL_BYTES = 35 * 1024 * 1024; // 35 MB
+
+export const ALLOWED_MESSAGE_FILE_EXTENSIONS = [
+  'pdf',
+  'doc',
+  'docx',
+  'ppt',
+  'pptx',
+  'xls',
+  'xlsx',
+  'txt',
+  'zip',
+] as const;
+
+export const ALLOWED_MESSAGE_IMAGE_EXTENSIONS = [
+  'jpg',
+  'jpeg',
+  'png',
+  'webp',
+] as const;
+
+export const ALLOWED_MESSAGE_VIDEO_EXTENSIONS = ['mp4', 'webm'] as const;
+
+export const ALLOWED_MESSAGE_ATTACHMENT_EXTENSIONS = [
+  ...ALLOWED_MESSAGE_FILE_EXTENSIONS,
+  ...ALLOWED_MESSAGE_IMAGE_EXTENSIONS,
+  ...ALLOWED_MESSAGE_VIDEO_EXTENSIONS,
+] as const;
+
+export type AllowedMessageAttachmentExtension =
+  (typeof ALLOWED_MESSAGE_ATTACHMENT_EXTENSIONS)[number];
+
+export const MESSAGE_FILE_ACCEPT_ATTR =
+  '.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.zip';
+export const MESSAGE_IMAGE_ACCEPT_ATTR = '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp';
+export const MESSAGE_VIDEO_ACCEPT_ATTR = '.mp4,.webm,video/mp4,video/webm';
+export const MESSAGE_ALL_ACCEPT_ATTR = `${MESSAGE_FILE_ACCEPT_ATTR},.jpg,.jpeg,.png,.webp,.mp4,.webm`;
+
+const MESSAGE_EXTRA_MIME_BY_EXT: Record<
+  'webp' | 'mp4' | 'webm',
+  { canonical: string; accepted: Set<string>; labelAr: string }
+> = {
+  webp: {
+    canonical: 'image/webp',
+    accepted: new Set(['image/webp']),
+    labelAr: 'صورة WebP',
+  },
+  mp4: {
+    canonical: 'video/mp4',
+    accepted: new Set(['video/mp4', 'application/mp4']),
+    labelAr: 'فيديو MP4',
+  },
+  webm: {
+    canonical: 'video/webm',
+    accepted: new Set(['video/webm', 'audio/webm']),
+    labelAr: 'فيديو WebM',
+  },
+};
+
+export function classifyMessageAttachmentKind(
+  extension?: string | null,
+  mimeType?: string | null
+): MessageAttachmentKind {
+  const ext = (extension || '').trim().toLowerCase();
+  const mime = (mimeType || '').split(';')[0].trim().toLowerCase();
+  if (
+    (ALLOWED_MESSAGE_IMAGE_EXTENSIONS as readonly string[]).includes(ext) ||
+    mime === 'image/jpeg' ||
+    mime === 'image/jpg' ||
+    mime === 'image/png' ||
+    mime === 'image/webp'
+  ) {
+    return 'IMAGE';
+  }
+  if (
+    (ALLOWED_MESSAGE_VIDEO_EXTENSIONS as readonly string[]).includes(ext) ||
+    mime === 'video/mp4' ||
+    mime === 'video/webm'
+  ) {
+    return 'VIDEO';
+  }
+  return 'FILE';
+}
+
+export function getMaxBytesForMessageAttachmentKind(kind: MessageAttachmentKind): number {
+  if (kind === 'VIDEO') return MAX_MESSAGE_VIDEO_BYTES;
+  if (kind === 'IMAGE') return MAX_MESSAGE_IMAGE_BYTES;
+  return MAX_MESSAGE_FILE_BYTES;
+}
+
+export function validateMessageAttachmentMeta(input: {
+  fileName?: string | null;
+  mimeType?: string | null;
+  sizeBytes?: number | null;
+  existingCount?: number;
+  existingTotalBytes?: number;
+}): {
+  valid: boolean;
+  extension?: AllowedMessageAttachmentExtension;
+  canonicalMime?: string;
+  attachmentKind?: MessageAttachmentKind;
+  error?: string;
+} {
+  if (
+    input.existingCount !== undefined &&
+    input.existingCount >= MAX_MESSAGE_ATTACHMENTS_COUNT
+  ) {
+    return {
+      valid: false,
+      error: `الحد الأقصى لعدد المرفقات في الرسالة الواحدة هو ${MAX_MESSAGE_ATTACHMENTS_COUNT} مرفقات.`,
+    };
+  }
+
+  const ext = getTaskAttachmentExtension(input.fileName);
+  const mime = (input.mimeType || '').split(';')[0].trim().toLowerCase();
+
+  if (
+    (ext && BLOCKED_EXECUTABLE_OR_UNSAFE_EXTENSIONS.has(ext)) ||
+    (mime && BLOCKED_UNSAFE_MIMES.has(mime))
+  ) {
+    return {
+      valid: false,
+      error:
+        'نوع الملف غير مسموح به لأسباب أمنية. يُمنع رفع الملفات التنفيذية أو البرمجية أو ملفات HTML/SVG.',
+    };
+  }
+
+  if (
+    !ext ||
+    !(ALLOWED_MESSAGE_ATTACHMENT_EXTENSIONS as readonly string[]).includes(ext)
+  ) {
+    return {
+      valid: false,
+      error:
+        'صيغة المرفق غير مدعومة. الصيغ المسموحة: PDF، DOC، DOCX، PPT، PPTX، XLS، XLSX، TXT، ZIP، JPG، PNG، WebP، MP4، WebM.',
+    };
+  }
+
+  const allowedExt = ext as AllowedMessageAttachmentExtension;
+  const meta =
+    allowedExt === 'webp' || allowedExt === 'mp4' || allowedExt === 'webm'
+      ? MESSAGE_EXTRA_MIME_BY_EXT[allowedExt]
+      : TASK_ATTACHMENT_MIME_BY_EXT[allowedExt as AllowedTaskAttachmentExtension];
+
+  if (
+    mime &&
+    mime !== 'application/octet-stream' &&
+    !meta.accepted.has(mime)
+  ) {
+    return {
+      valid: false,
+      error: 'نوع محتوى الملف لا يتطابق مع امتداده المعلن.',
+    };
+  }
+
+  const attachmentKind = classifyMessageAttachmentKind(allowedExt, meta.canonical);
+  const maxBytes = getMaxBytesForMessageAttachmentKind(attachmentKind);
+  const size = Number(input.sizeBytes ?? 0);
+
+  if (!Number.isFinite(size) || size <= 0) {
+    return {
+      valid: false,
+      error: 'الملف فارغ أو غير صالح للإرسال.',
+    };
+  }
+
+  if (size > maxBytes) {
+    const maxMb = Math.round(maxBytes / (1024 * 1024));
+    return {
+      valid: false,
+      attachmentKind,
+      error: `حجم المرفق يتجاوز الحد الأقصى المسموح به (${maxMb} ميجابايت).`,
+    };
+  }
+
+  if (
+    input.existingTotalBytes !== undefined &&
+    input.existingTotalBytes + size > MAX_MESSAGE_ATTACHMENTS_TOTAL_BYTES
+  ) {
+    return {
+      valid: false,
+      attachmentKind,
+      error: 'إجمالي حجم المرفقات في الرسالة يتجاوز الحد الأقصى المسموح به (35 ميجابايت).',
+    };
+  }
+
+  return {
+    valid: true,
+    extension: allowedExt,
+    canonicalMime: meta.canonical,
+    attachmentKind,
+  };
+}
+
+export function detectMessageAttachmentSignature(
+  bytes: Uint8Array,
+  expectedExtension: AllowedMessageAttachmentExtension
+): { valid: boolean; error?: string } {
+  if (!bytes || bytes.length === 0) {
+    return { valid: false, error: 'الملف فارغ أو غير صالح.' };
+  }
+
+  if (
+    (bytes.length >= 2 && bytes[0] === 0x4d && bytes[1] === 0x5a) || // MZ
+    (bytes.length >= 4 &&
+      bytes[0] === 0x7f &&
+      bytes[1] === 0x45 &&
+      bytes[2] === 0x4c &&
+      bytes[3] === 0x46) || // ELF
+    (bytes.length >= 2 && bytes[0] === 0x23 && bytes[1] === 0x21) // #!
+  ) {
+    return {
+      valid: false,
+      error: 'الملف يحتوي على ترويسة تنفيذية محظورة لأسباب أمنية.',
+    };
+  }
+
+  if (expectedExtension === 'webp') {
+    const fmt = detectImageFormatFromBytes(bytes);
+    return fmt === 'webp'
+      ? { valid: true }
+      : { valid: false, error: 'محتوى الملف لا يطابق صورة WebP صالحة.' };
+  }
+
+  if (expectedExtension === 'mp4') {
+    // ISO Base Media File Format: bytes[4..7] === 'ftyp'
+    const isMp4 =
+      bytes.length >= 12 &&
+      bytes[4] === 0x66 &&
+      bytes[5] === 0x74 &&
+      bytes[6] === 0x79 &&
+      bytes[7] === 0x70;
+    return isMp4
+      ? { valid: true }
+      : { valid: false, error: 'محتوى الملف لا يطابق فيديو MP4 صالحاً.' };
+  }
+
+  if (expectedExtension === 'webm') {
+    // Matroska / WebM EBML header: 1A 45 DF A3
+    const isEbml =
+      bytes.length >= 4 &&
+      bytes[0] === 0x1a &&
+      bytes[1] === 0x45 &&
+      bytes[2] === 0xdf &&
+      bytes[3] === 0xa3;
+    return isEbml
+      ? { valid: true }
+      : { valid: false, error: 'محتوى الملف لا يطابق فيديو WebM صالحاً.' };
+  }
+
+  return detectTaskAttachmentSignature(
+    bytes,
+    expectedExtension as AllowedTaskAttachmentExtension
+  );
+}
+
+export function isSafeExternalHttpUrl(rawUrl?: string | null): string | null {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return null;
+  // Block obvious obfuscated whitespace or control chars inside scheme
+  if (/[\x00-\x1F\x7F]/.test(trimmed)) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    if (!parsed.hostname || parsed.hostname.length < 2) {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+export interface MessageTextToken {
+  type: 'text' | 'link';
+  content: string;
+  href?: string;
+  domain?: string;
+}
+
+export interface SafeMessageLinkPreview {
+  url: string;
+  domain: string;
+  pathname: string;
+}
+
+const HTTP_URL_CANDIDATE_REGEX = /https?:\/\/[^\s<>"'`]+/gi;
+
+function splitTrailingUrlPunctuation(candidate: string): {
+  urlPart: string;
+  trailing: string;
+} {
+  let urlPart = candidate;
+  let trailing = '';
+  while (urlPart.length > 0 && /[.,،؛!؟)\]}>"']$/.test(urlPart)) {
+    const lastChar = urlPart[urlPart.length - 1];
+    // Keep ')' if balanced inside URL like Wikipedia links
+    if (lastChar === ')') {
+      const opens = (urlPart.match(/\(/g) || []).length;
+      const closes = (urlPart.match(/\)/g) || []).length;
+      if (closes <= opens) break;
+    }
+    trailing = lastChar + trailing;
+    urlPart = urlPart.slice(0, -1);
+  }
+  return { urlPart, trailing };
+}
+
+export function tokenizeMessageTextWithLinks(text?: string | null): MessageTextToken[] {
+  const input = text || '';
+  if (!input) return [];
+
+  const tokens: MessageTextToken[] = [];
+  let lastIdx = 0;
+
+  for (const match of input.matchAll(HTTP_URL_CANDIDATE_REGEX)) {
+    const matchIndex = match.index ?? 0;
+    const rawCandidate = match[0];
+
+    // Check immediate prefix before match to ensure it's not glued to unsafe scheme like javascript:https://
+    const prefixStart = Math.max(0, matchIndex - 16);
+    const prefixSlice = input.slice(prefixStart, matchIndex).toLowerCase();
+    const blockedSchemeGlued = /(javascript|data|vbscript|file):$/.test(prefixSlice);
+
+    if (matchIndex > lastIdx) {
+      tokens.push({ type: 'text', content: input.slice(lastIdx, matchIndex) });
+    }
+
+    const { urlPart, trailing } = splitTrailingUrlPunctuation(rawCandidate);
+    const safeHref = blockedSchemeGlued ? null : isSafeExternalHttpUrl(urlPart);
+
+    if (safeHref) {
+      let domain = '';
+      try {
+        domain = new URL(safeHref).hostname.replace(/^www\./, '');
+      } catch {
+        domain = urlPart;
+      }
+      tokens.push({
+        type: 'link',
+        content: urlPart,
+        href: safeHref,
+        domain,
+      });
+    } else {
+      tokens.push({ type: 'text', content: urlPart });
+    }
+
+    if (trailing) {
+      tokens.push({ type: 'text', content: trailing });
+    }
+
+    lastIdx = matchIndex + rawCandidate.length;
+  }
+
+  if (lastIdx < input.length) {
+    tokens.push({ type: 'text', content: input.slice(lastIdx) });
+  }
+
+  return tokens;
+}
+
+export function extractSafeUrlsFromText(text?: string | null): SafeMessageLinkPreview[] {
+  const tokens = tokenizeMessageTextWithLinks(text);
+  const seen = new Set<string>();
+  const previews: SafeMessageLinkPreview[] = [];
+
+  for (const tok of tokens) {
+    if (tok.type === 'link' && tok.href && !seen.has(tok.href)) {
+      seen.add(tok.href);
+      try {
+        const parsed = new URL(tok.href);
+        previews.push({
+          url: tok.href,
+          domain: parsed.hostname.replace(/^www\./, ''),
+          pathname:
+            parsed.pathname && parsed.pathname !== '/'
+              ? parsed.pathname.slice(0, 60)
+              : '',
+        });
+      } catch {
+        // ignore invalid
+      }
+    }
+  }
+  return previews;
+}
+
+export interface NotificationVisualMeta {
+  iconClass: string;
+  badgeTextAr: string;
+  colorClass: string;
+  bgClass: string;
+  borderClass: string;
+}
+
+export function getNotificationVisualMeta(type?: string | null): NotificationVisualMeta {
+  const normalized = (type || 'SYSTEM').trim().toUpperCase();
+  switch (normalized) {
+    case 'MESSAGE':
+      return {
+        iconClass: 'bi-chat-dots-fill',
+        badgeTextAr: 'رسالة جديدة',
+        colorClass: 'text-[#0F766E]',
+        bgClass: 'bg-[#E8F8F5]',
+        borderClass: 'border-[#99E2D8]',
+      };
+    case 'TASK_OFFER':
+      return {
+        iconClass: 'bi-tag-fill',
+        badgeTextAr: 'عرض على مهمة',
+        colorClass: 'text-[#B45309]',
+        bgClass: 'bg-[#FFFBEB]',
+        borderClass: 'border-[#FDE68A]',
+      };
+    case 'OFFER_ACCEPTED':
+    case 'TASK_ACCEPTED':
+      return {
+        iconClass: 'bi-check-circle-fill',
+        badgeTextAr: 'قبول عرض',
+        colorClass: 'text-[#0F766E]',
+        bgClass: 'bg-[#E8F8F5]',
+        borderClass: 'border-[#99E2D8]',
+      };
+    case 'TASK_STATUS':
+    case 'TASK_STARTED':
+    case 'TASK_SUBMITTED':
+    case 'TASK_DELIVERED':
+    case 'TASK_COMPLETED':
+    case 'TASK_CANCELLED':
+    case 'TASK_DISPUTED':
+      return {
+        iconClass: 'bi-briefcase-fill',
+        badgeTextAr: 'تحديث مهمة',
+        colorClass: 'text-[#247BA0]',
+        bgClass: 'bg-[#EEF4FA]',
+        borderClass: 'border-[#BFDBFE]',
+      };
+    case 'TEACHING_SESSION':
+    case 'SESSION_BOOKED':
+    case 'SESSION_UPDATED':
+    case 'SESSION_CANCELLED':
+      return {
+        iconClass: 'bi-easel2-fill',
+        badgeTextAr: 'جلسة تعليمية',
+        colorClass: 'text-[#0F766E]',
+        bgClass: 'bg-[#E8F8F5]',
+        borderClass: 'border-[#99E2D8]',
+      };
+    case 'BOOKING':
+    case 'APPOINTMENT':
+    case 'APPOINTMENT_CONFIRMED':
+    case 'APPOINTMENT_CANCELLED':
+      return {
+        iconClass: 'bi-calendar-check-fill',
+        badgeTextAr: 'موعد وحجز',
+        colorClass: 'text-[#7C3AED]',
+        bgClass: 'bg-[#F5F3FF]',
+        borderClass: 'border-[#DDD6FE]',
+      };
+    case 'LESSON':
+      return {
+        iconClass: 'bi-play-circle-fill',
+        badgeTextAr: 'درس جديد',
+        colorClass: 'text-[#0F766E]',
+        bgClass: 'bg-[#E8F8F5]',
+        borderClass: 'border-[#99E2D8]',
+      };
+    case 'COURSE':
+    case 'COURSE_ENROLLMENT':
+      return {
+        iconClass: 'bi-journal-bookmark-fill',
+        badgeTextAr: 'دورة تدريبية',
+        colorClass: 'text-[#1D4ED8]',
+        bgClass: 'bg-[#EFF6FF]',
+        borderClass: 'border-[#BFDBFE]',
+      };
+    case 'SYSTEM':
+    default:
+      return {
+        iconClass: 'bi-bell-fill',
+        badgeTextAr: 'إشعار المنصة',
+        colorClass: 'text-[#102A43]',
+        bgClass: 'bg-[#F1F5F9]',
+        borderClass: 'border-[#CBD5E1]',
+      };
+  }
+}
+
+
 

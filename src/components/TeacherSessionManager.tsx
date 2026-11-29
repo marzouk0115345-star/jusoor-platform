@@ -91,8 +91,10 @@ function toLocalDatetimeInput(date: Date): string {
 
 export function TeacherSessionManager({
   onChanged,
+  highlightedSessionId,
 }: {
   onChanged?: () => void;
+  highlightedSessionId?: number | null;
 }) {
   const [activeTab, setActiveTab] = useState<
     'SESSIONS' | 'REQUESTS' | 'AVAILABILITY' | 'ASSIGNMENTS'
@@ -265,6 +267,22 @@ export function TeacherSessionManager({
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    if (!highlightedSessionId) return;
+    setActiveTab('SESSIONS');
+    setSessionView('all');
+  }, [highlightedSessionId]);
+
+  useEffect(() => {
+    if (loading || !highlightedSessionId || activeTab !== 'SESSIONS') return;
+    const rowEl = document.querySelector(
+      `[data-testid="teacher-session-row-${highlightedSessionId}"]`
+    );
+    if (rowEl) {
+      rowEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [loading, highlightedSessionId, activeTab, sessions.length]);
 
   useEffect(() => {
     setSessionPage(1);
@@ -1202,7 +1220,11 @@ export function TeacherSessionManager({
                     <div
                       key={s.id}
                       data-testid={`teacher-session-row-${s.id}`}
-                      className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-[#F8FBFE] transition-colors"
+                      className={`p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-colors ${
+                        highlightedSessionId === s.id
+                          ? 'bg-[#F0FDFA] ring-2 ring-inset ring-[#20B8A6]'
+                          : 'hover:bg-[#F8FBFE]'
+                      }`}
                     >
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2 text-xs">

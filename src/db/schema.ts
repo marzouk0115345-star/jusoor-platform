@@ -863,6 +863,7 @@ export const enrollments = pgTable(
     status: text('status').notNull().default('ACTIVE'), // ACTIVE | COMPLETED | CANCELLED
     enrolledAt: timestamp('enrolled_at').notNull().defaultNow(),
     completedAt: timestamp('completed_at'),
+    completionConfirmedAt: timestamp('completion_confirmed_at'),
   },
   (table) => [
     uniqueIndex('enrollments_course_student_uq').on(
@@ -1135,6 +1136,13 @@ export const taskAttachments = pgTable(
     fileName: text('file_name').notNull(),
     fileUrl: text('file_url').notNull(),
     mimeType: text('mime_type').notNull().default('application/pdf'),
+    fileExtension: text('file_extension'),
+    sizeBytes: integer('size_bytes'),
+    storageKey: text('storage_key'),
+    uploadedByUserId: integer('uploaded_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
   },
   (table) => [index('task_attachments_task_idx').on(table.taskId)]
 );
@@ -1257,6 +1265,9 @@ export const bookings = pgTable(
     currency: text('currency').notNull().default('USD'),
     status: text('status').notNull().default('PENDING'), // PENDING | CONFIRMED | RESCHEDULED | COMPLETED | CANCELLED
     cancellationReason: text('cancellation_reason'),
+    providerMarkedDelivered: boolean('provider_marked_delivered').notNull().default(false),
+    deliveredAt: timestamp('delivered_at'),
+    completedAt: timestamp('completed_at'),
     isDemo: boolean('is_demo').notNull().default(false),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow(),
@@ -1374,6 +1385,9 @@ export const sessionEnrollments = pgTable(
     respondedAt: timestamp('responded_at'),
     cancelledAt: timestamp('cancelled_at'),
     cancellationReason: text('cancellation_reason'),
+    completedAt: timestamp('completed_at'),
+    studentConfirmedCompletionAt: timestamp('student_confirmed_completion_at'),
+    paymentId: integer('payment_id'),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow(),
   },
@@ -1415,23 +1429,38 @@ export const payments = pgTable(
     payeeUserId: integer('payee_user_id').references(() => users.id, {
       onDelete: 'restrict',
     }),
-    entityType: text('entity_type').notNull(), // COURSE_ENROLLMENT | TASK_OFFER | BOOKING
+    entityType: text('entity_type').notNull(), // COURSE_ENROLLMENT | TASK_OFFER | BOOKING | SESSION_ENROLLMENT
     entityId: integer('entity_id').notNull(),
+    serviceTitle: text('service_title'),
     amount: numeric('amount', { precision: 10, scale: 2 }).notNull(),
+    commissionRate: numeric('commission_rate', { precision: 5, scale: 2 })
+      .notNull()
+      .default('10.00'),
     commissionAmount: numeric('commission_amount', { precision: 10, scale: 2 })
       .notNull()
       .default('0.00'),
     netAmount: numeric('net_amount', { precision: 10, scale: 2 }).notNull(),
-    currency: text('currency').notNull().default('USD'),
-    paymentMode: text('payment_mode').notNull().default('SANDBOX_PENDING'), // SANDBOX_PENDING | GATEWAY_LIVE
-    status: text('status').notNull().default('PENDING_SETUP'), // PENDING_SETUP | PENDING | HELD | RELEASED | REFUNDED | FAILED
+    currency: text('currency').notNull().default('EGP'),
+    paymentMode: text('payment_mode').notNull().default('VIRTUAL_WALLET'), // VIRTUAL_WALLET | SANDBOX_PENDING | GATEWAY_LIVE
+    status: text('status').notNull().default('HELD'), // PENDING_SETUP | PENDING | HELD | FROZEN | RELEASED | REFUNDED | FAILED
     paymentReference: text('payment_reference').notNull().unique(),
+    idempotencyKey: text('idempotency_key').unique(),
+    walletTransactionId: integer('wallet_transaction_id'),
+    deliveryConfirmedAt: timestamp('delivery_confirmed_at'),
+    releaseEligibleAt: timestamp('release_eligible_at'),
+    releasedAt: timestamp('released_at'),
+    autoReleased: boolean('auto_released').notNull().default(false),
+    refundedAt: timestamp('refunded_at'),
+    refundReason: text('refund_reason'),
+    isVirtualSimulation: boolean('is_virtual_simulation').notNull().default(true),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow(),
   },
   (table) => [
     index('payments_payer_idx').on(table.payerUserId),
     index('payments_payee_idx').on(table.payeeUserId),
+    index('payments_entity_idx').on(table.entityType, table.entityId),
+    index('payments_status_release_idx').on(table.status, table.releaseEligibleAt),
   ]
 );
 
@@ -1447,33 +1476,253 @@ export const earnings = pgTable(
       .unique()
       .references(() => payments.id, { onDelete: 'restrict' }),
     grossAmount: numeric('gross_amount', { precision: 10, scale: 2 }).notNull(),
+    commissionRate: numeric('commission_rate', { precision: 5, scale: 2 })
+      .notNull()
+      .default('10.00'),
     commissionAmount: numeric('commission_amount', {
       precision: 10,
       scale: 2,
     }).notNull(),
     netAmount: numeric('net_amount', { precision: 10, scale: 2 }).notNull(),
-    status: text('status').notNull().default('PENDING'), // PENDING | AVAILABLE | WITHDRAWN
+    status: text('status').notNull().default('HELD'), // PENDING | HELD | FROZEN | RELEASED | AVAILABLE | REVERSED | REFUNDED | WITHDRAWN
+    releaseEligibleAt: timestamp('release_eligible_at'),
+    releasedAt: timestamp('released_at'),
+    releaseReason: text('release_reason'),
+    frozenAt: timestamp('frozen_at'),
+    frozenReason: text('frozen_reason'),
+    reversedAt: timestamp('reversed_at'),
     createdAt: timestamp('created_at').notNull().defaultNow(),
   },
-  (table) => [index('earnings_provider_idx').on(table.providerUserId)]
+  (table) => [
+    index('earnings_provider_idx').on(table.providerUserId),
+    index('earnings_status_release_idx').on(table.status, table.releaseEligibleAt),
+  ]
+);
+
+export const wallets = pgTable(
+  'wallets',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .unique()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    availableBalance: numeric('available_balance', { precision: 12, scale: 2 })
+      .notNull()
+      .default('0.00'),
+    heldEarningsBalance: numeric('held_earnings_balance', { precision: 12, scale: 2 })
+      .notNull()
+      .default('0.00'),
+    frozenEarningsBalance: numeric('frozen_earnings_balance', { precision: 12, scale: 2 })
+      .notNull()
+      .default('0.00'),
+    releasedEarningsTotal: numeric('released_earnings_total', { precision: 12, scale: 2 })
+      .notNull()
+      .default('0.00'),
+    totalWelcomeCredits: numeric('total_welcome_credits', { precision: 12, scale: 2 })
+      .notNull()
+      .default('0.00'),
+    totalSpent: numeric('total_spent', { precision: 12, scale: 2 })
+      .notNull()
+      .default('0.00'),
+    totalRefunded: numeric('total_refunded', { precision: 12, scale: 2 })
+      .notNull()
+      .default('0.00'),
+    currency: text('currency').notNull().default('EGP'),
+    isFrozen: boolean('is_frozen').notNull().default(false),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (table) => [index('wallets_user_idx').on(table.userId)]
+);
+
+export const walletTransactions = pgTable(
+  'wallet_transactions',
+  {
+    id: serial('id').primaryKey(),
+    reference: text('reference').notNull().unique(),
+    idempotencyKey: text('idempotency_key').unique(),
+    transactionType: text('transaction_type').notNull(), // WELCOME_CREDIT | PURCHASE | EARNING_RELEASE | REFUND | DISPUTE_FREEZE | DISPUTE_UNFREEZE | ADMIN_ADJUSTMENT
+    serviceType: text('service_type'), // COURSE_ENROLLMENT | TASK_OFFER | BOOKING | SESSION_ENROLLMENT | WELCOME_BONUS | ADMIN_ADJUSTMENT
+    entityType: text('entity_type'),
+    entityId: integer('entity_id'),
+    userId: integer('user_id').references(() => users.id, { onDelete: 'restrict' }),
+    counterpartyUserId: integer('counterparty_user_id').references(() => users.id, {
+      onDelete: 'restrict',
+    }),
+    paymentId: integer('payment_id').references(() => payments.id, {
+      onDelete: 'restrict',
+    }),
+    grossAmount: numeric('gross_amount', { precision: 12, scale: 2 })
+      .notNull()
+      .default('0.00'),
+    commissionRate: numeric('commission_rate', { precision: 5, scale: 2 })
+      .notNull()
+      .default('0.00'),
+    commissionAmount: numeric('commission_amount', { precision: 12, scale: 2 })
+      .notNull()
+      .default('0.00'),
+    netAmount: numeric('net_amount', { precision: 12, scale: 2 })
+      .notNull()
+      .default('0.00'),
+    currency: text('currency').notNull().default('EGP'),
+    status: text('status').notNull().default('POSTED'), // POSTED | REVERSED
+    reversedTransactionId: integer('reversed_transaction_id'),
+    reason: text('reason').notNull(),
+    actorUserId: integer('actor_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    isVirtual: boolean('is_virtual').notNull().default(true),
+    metadataJson: jsonb('metadata_json').$type<Record<string, unknown>>().default({}),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => [
+    index('wallet_tx_user_idx').on(table.userId),
+    index('wallet_tx_counterparty_idx').on(table.counterpartyUserId),
+    index('wallet_tx_type_idx').on(table.transactionType),
+    index('wallet_tx_payment_idx').on(table.paymentId),
+    index('wallet_tx_created_idx').on(table.createdAt),
+  ]
+);
+
+export const walletLedgerEntries = pgTable(
+  'wallet_ledger_entries',
+  {
+    id: serial('id').primaryKey(),
+    transactionId: integer('transaction_id')
+      .notNull()
+      .references(() => walletTransactions.id, { onDelete: 'restrict' }),
+    userId: integer('user_id').references(() => users.id, { onDelete: 'restrict' }),
+    walletId: integer('wallet_id').references(() => wallets.id, {
+      onDelete: 'restrict',
+    }),
+    accountCode: text('account_code').notNull(), // USER_AVAILABLE | PROVIDER_HELD | PROVIDER_FROZEN | PLATFORM_VIRTUAL_COMMISSION | VIRTUAL_MINT_TREASURY
+    entrySide: text('entry_side').notNull(), // DEBIT | CREDIT
+    amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+    balanceBefore: numeric('balance_before', { precision: 12, scale: 2 }),
+    balanceAfter: numeric('balance_after', { precision: 12, scale: 2 }),
+    description: text('description').notNull(),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => [
+    index('wallet_ledger_tx_idx').on(table.transactionId),
+    index('wallet_ledger_user_idx').on(table.userId),
+    index('wallet_ledger_account_idx').on(table.accountCode),
+  ]
+);
+
+export const welcomeCreditGrants = pgTable(
+  'welcome_credit_grants',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .unique()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    grantReference: text('grant_reference').notNull().unique(),
+    amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+    transactionId: integer('transaction_id')
+      .notNull()
+      .references(() => walletTransactions.id, { onDelete: 'restrict' }),
+    grantSource: text('grant_source').notNull().default('REGISTRATION'), // REGISTRATION | ADMIN_BACKFILL
+    grantedByAdminId: integer('granted_by_admin_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => [index('welcome_grants_user_idx').on(table.userId)]
+);
+
+export const disputes = pgTable(
+  'disputes',
+  {
+    id: serial('id').primaryKey(),
+    paymentId: integer('payment_id')
+      .notNull()
+      .references(() => payments.id, { onDelete: 'restrict' }),
+    earningId: integer('earning_id').references(() => earnings.id, {
+      onDelete: 'restrict',
+    }),
+    serviceType: text('service_type').notNull(), // COURSE_ENROLLMENT | TASK_OFFER | BOOKING | SESSION_ENROLLMENT
+    entityId: integer('entity_id').notNull(),
+    openedByUserId: integer('opened_by_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    againstUserId: integer('against_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    reason: text('reason').notNull(),
+    details: text('details').notNull(),
+    status: text('status').notNull().default('OPEN'), // OPEN | UNDER_REVIEW | RESOLVED_RELEASE_PROVIDER | RESOLVED_REFUND_BUYER | DISMISSED
+    frozenAmount: numeric('frozen_amount', { precision: 12, scale: 2 })
+      .notNull()
+      .default('0.00'),
+    resolutionNote: text('resolution_note'),
+    resolvedByUserId: integer('resolved_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    resolutionTransactionId: integer('resolution_transaction_id').references(
+      () => walletTransactions.id,
+      { onDelete: 'set null' }
+    ),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+    resolvedAt: timestamp('resolved_at'),
+  },
+  (table) => [
+    index('disputes_payment_idx').on(table.paymentId),
+    index('disputes_status_idx').on(table.status),
+    index('disputes_opened_by_idx').on(table.openedByUserId),
+  ]
+);
+
+export const financialAuditLogs = pgTable(
+  'financial_audit_logs',
+  {
+    id: serial('id').primaryKey(),
+    actorUserId: integer('actor_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    action: text('action').notNull(),
+    targetType: text('target_type').notNull(),
+    targetId: integer('target_id'),
+    summary: text('summary').notNull(),
+    detailsJson: jsonb('details_json').$type<Record<string, unknown>>().default({}),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => [
+    index('financial_audit_action_idx').on(table.action),
+    index('financial_audit_created_idx').on(table.createdAt),
+  ]
 );
 
 // ============================================================================
 // 9. MESSAGING, NOTIFICATIONS, REVIEWS, REPORTS & VERIFICATIONS
 // ============================================================================
 
-export const conversations = pgTable('conversations', {
-  id: serial('id').primaryKey(),
-  subject: text('subject').notNull(),
-  taskId: integer('task_id').references(() => educationalTasks.id, {
-    onDelete: 'set null',
-  }),
-  bookingId: integer('booking_id').references(() => bookings.id, {
-    onDelete: 'set null',
-  }),
-  createdAt: timestamp('created_at').notNull().defaultNow(),
-  updatedAt: timestamp('updated_at').notNull().defaultNow(),
-});
+export const conversations = pgTable(
+  'conversations',
+  {
+    id: serial('id').primaryKey(),
+    subject: text('subject').notNull(),
+    taskId: integer('task_id').references(() => educationalTasks.id, {
+      onDelete: 'set null',
+    }),
+    bookingId: integer('booking_id').references(() => bookings.id, {
+      onDelete: 'set null',
+    }),
+    sessionId: integer('session_id').references(() => teachingSessions.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (table) => [
+    index('conversations_task_idx').on(table.taskId),
+    index('conversations_booking_idx').on(table.bookingId),
+    index('conversations_session_idx').on(table.sessionId),
+  ]
+);
 
 export const conversationMembers = pgTable(
   'conversation_members',
@@ -1525,6 +1774,13 @@ export const messageAttachments = pgTable(
     fileUrl: text('file_url').notNull(),
     mimeType: text('mime_type').notNull(),
     fileSize: integer('file_size').notNull().default(0),
+    attachmentKind: text('attachment_kind').notNull().default('FILE'), // FILE | IMAGE | VIDEO
+    fileExtension: text('file_extension').notNull().default(''),
+    storageKey: text('storage_key'),
+    uploadedByUserId: integer('uploaded_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
   },
   (table) => [index('message_attachments_msg_idx').on(table.messageId)]
 );
@@ -1536,14 +1792,43 @@ export const notifications = pgTable(
     userId: integer('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    type: text('type').notNull(), // TASK_OFFER | OFFER_ACCEPTED | BOOKING | MESSAGE | SYSTEM
+    type: text('type').notNull(), // MESSAGE | TASK_OFFER | OFFER_ACCEPTED | TASK_STATUS | BOOKING | TEACHING_SESSION | COURSE | LESSON | SYSTEM
     title: text('title').notNull(),
     body: text('body').notNull(),
     linkUrl: text('link_url'),
+    relatedEntityType: text('related_entity_type'),
+    relatedEntityId: integer('related_entity_id'),
+    senderUserId: integer('sender_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    conversationId: integer('conversation_id').references(() => conversations.id, {
+      onDelete: 'set null',
+    }),
+    taskId: integer('task_id').references(() => educationalTasks.id, {
+      onDelete: 'set null',
+    }),
+    offerId: integer('offer_id').references(() => taskOffers.id, {
+      onDelete: 'set null',
+    }),
+    bookingId: integer('booking_id').references(() => bookings.id, {
+      onDelete: 'set null',
+    }),
+    sessionId: integer('session_id').references(() => teachingSessions.id, {
+      onDelete: 'set null',
+    }),
+    courseId: integer('course_id').references(() => courses.id, {
+      onDelete: 'set null',
+    }),
+    lessonId: integer('lesson_id').references(() => courseLessons.id, {
+      onDelete: 'set null',
+    }),
     isRead: boolean('is_read').notNull().default(false),
     createdAt: timestamp('created_at').notNull().defaultNow(),
   },
-  (table) => [index('notifications_user_idx').on(table.userId)]
+  (table) => [
+    index('notifications_user_idx').on(table.userId),
+    index('notifications_user_unread_idx').on(table.userId, table.isRead),
+  ]
 );
 
 export const reviews = pgTable(
@@ -1745,10 +2030,22 @@ export const educationalTasksRelations = relations(
       references: [fields.id],
     }),
     offers: many(taskOffers),
+    attachments: many(taskAttachments),
     deliverables: many(taskDeliverables),
     history: many(taskStatusHistory),
   })
 );
+
+export const taskAttachmentsRelations = relations(taskAttachments, ({ one }) => ({
+  task: one(educationalTasks, {
+    fields: [taskAttachments.taskId],
+    references: [educationalTasks.id],
+  }),
+  uploadedBy: one(users, {
+    fields: [taskAttachments.uploadedByUserId],
+    references: [users.id],
+  }),
+}));
 
 export const teachingSessionsRelations = relations(
   teachingSessions,
@@ -1863,4 +2160,103 @@ export const teacherTeachingAssignmentsRelations = relations(
     }),
   })
 );
+
+export const conversationsRelations = relations(
+  conversations,
+  ({ one, many }) => ({
+    task: one(educationalTasks, {
+      fields: [conversations.taskId],
+      references: [educationalTasks.id],
+    }),
+    booking: one(bookings, {
+      fields: [conversations.bookingId],
+      references: [bookings.id],
+    }),
+    session: one(teachingSessions, {
+      fields: [conversations.sessionId],
+      references: [teachingSessions.id],
+    }),
+    members: many(conversationMembers),
+    messages: many(messages),
+  })
+);
+
+export const conversationMembersRelations = relations(
+  conversationMembers,
+  ({ one }) => ({
+    conversation: one(conversations, {
+      fields: [conversationMembers.conversationId],
+      references: [conversations.id],
+    }),
+    user: one(users, {
+      fields: [conversationMembers.userId],
+      references: [users.id],
+    }),
+  })
+);
+
+export const messagesRelations = relations(messages, ({ one, many }) => ({
+  conversation: one(conversations, {
+    fields: [messages.conversationId],
+    references: [conversations.id],
+  }),
+  sender: one(users, {
+    fields: [messages.senderUserId],
+    references: [users.id],
+  }),
+  attachments: many(messageAttachments),
+}));
+
+export const messageAttachmentsRelations = relations(
+  messageAttachments,
+  ({ one }) => ({
+    message: one(messages, {
+      fields: [messageAttachments.messageId],
+      references: [messages.id],
+    }),
+    uploadedBy: one(users, {
+      fields: [messageAttachments.uploadedByUserId],
+      references: [users.id],
+    }),
+  })
+);
+
+export const notificationsRelations = relations(notifications, ({ one }) => ({
+  user: one(users, {
+    fields: [notifications.userId],
+    references: [users.id],
+  }),
+  sender: one(users, {
+    fields: [notifications.senderUserId],
+    references: [users.id],
+  }),
+  conversation: one(conversations, {
+    fields: [notifications.conversationId],
+    references: [conversations.id],
+  }),
+  task: one(educationalTasks, {
+    fields: [notifications.taskId],
+    references: [educationalTasks.id],
+  }),
+  offer: one(taskOffers, {
+    fields: [notifications.offerId],
+    references: [taskOffers.id],
+  }),
+  booking: one(bookings, {
+    fields: [notifications.bookingId],
+    references: [bookings.id],
+  }),
+  session: one(teachingSessions, {
+    fields: [notifications.sessionId],
+    references: [teachingSessions.id],
+  }),
+  course: one(courses, {
+    fields: [notifications.courseId],
+    references: [courses.id],
+  }),
+  lesson: one(courseLessons, {
+    fields: [notifications.lessonId],
+    references: [courseLessons.id],
+  }),
+}));
 

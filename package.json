@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/lib/domain.test.ts",
+    "test": "tsx --test src/lib/domain.test.ts src/lib/walletDomain.test.ts",
     "test:integration": "SQL_SCHEMA=jusoor_test tsx --test src/server/api.integration.test.ts"
   },
   "dependencies": {

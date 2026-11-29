@@ -1,11 +1,30 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { apiFetch, TASK_STATUS_LABELS_AR } from '../lib/api';
+import {
+  apiFetch,
+  formatVirtualCredits,
+  TASK_STATUS_LABELS_AR,
+  uploadTaskAttachmentWithProgress,
+} from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { PageHeader } from '../components/ui/PageHeader';
 import { StateBanner } from '../components/ui/StateBanner';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton';
+import {
+  buildStagedTaskFiles,
+  TaskAttachmentsField,
+  type StagedTaskFile,
+  type TaskAttachmentUploadProgress,
+} from '../components/tasks/TaskAttachmentsField';
+
+function defaultFutureDeadline(daysAhead = 14): string {
+  const d = new Date(Date.now() + daysAhead * 86_400_000);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 
 interface TaskListItem {
   id: number;
@@ -22,6 +41,7 @@ interface TaskListItem {
   deadline: string;
   status: string;
   offersCount: number;
+  attachmentsCount?: number;
 }
 
 export function TasksPage() {
@@ -43,9 +63,17 @@ export function TasksPage() {
   const [budget, setBudget] = useState('45');
   const [expectedDuration, setExpectedDuration] = useState('ساعتان');
   const [preferredMethod, setPreferredMethod] = useState('ONLINE');
-  const [deadline, setDeadline] = useState('2026-12-10');
+  const [deadline, setDeadline] = useState(() => defaultFutureDeadline(14));
+  const [stagedFiles, setStagedFiles] = useState<StagedTaskFile[]>([]);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] =
+    useState<TaskAttachmentUploadProgress | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [createdFeedback, setCreatedFeedback] = useState<{
+    taskId: number;
+    message: string;
+  } | null>(null);
 
   const loadTasks = useCallback(async () => {
     setLoading(true);
@@ -69,33 +97,111 @@ export function TasksPage() {
     loadTasks();
   }, [loadTasks]);
 
+  const handleAddStagedFiles = (incoming: File[]) => {
+    const { accepted, errors } = buildStagedTaskFiles(incoming, stagedFiles);
+    if (accepted.length > 0) {
+      setStagedFiles((prev) => [...prev, ...accepted]);
+    }
+    if (errors.length > 0) {
+      setAttachmentError(errors.join(' — '));
+    } else {
+      setAttachmentError(null);
+    }
+  };
+
+  const handleRemoveStagedFile = (localId: string) => {
+    setStagedFiles((prev) => prev.filter((item) => item.localId !== localId));
+    setAttachmentError(null);
+  };
+
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setAttachmentError(null);
     setSubmitting(true);
     try {
-      await apiFetch('/api/tasks', {
-        method: 'POST',
-        body: JSON.stringify({
-          title,
-          description,
-          categoryId: Number(
-            categoryId || taxonomy?.taskCategories[0]?.id || 1
-          ),
-          fieldId: Number(taskFieldId || taxonomy?.fields[0]?.id || 1),
-          requiredSkills,
-          budget: Number(budget),
-          expectedDuration,
-          preferredMethod,
-          deadline,
-        }),
-      });
+      const created = await apiFetch<{ task: { id: number; title: string } }>(
+        '/api/tasks',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            title,
+            description,
+            categoryId: Number(
+              categoryId || taxonomy?.taskCategories[0]?.id || 1
+            ),
+            fieldId: Number(taskFieldId || taxonomy?.fields[0]?.id || 1),
+            requiredSkills,
+            budget: Number(budget),
+            expectedDuration,
+            preferredMethod,
+            deadline,
+          }),
+        }
+      );
+
+      let uploadedCount = 0;
+      const failedUploads: string[] = [];
+
+      if (stagedFiles.length > 0) {
+        for (let i = 0; i < stagedFiles.length; i++) {
+          const item = stagedFiles[i];
+          setUploadProgress({
+            currentIndex: i + 1,
+            total: stagedFiles.length,
+            percent: 0,
+            currentFileName: item.fileName,
+          });
+          try {
+            await uploadTaskAttachmentWithProgress(
+              created.task.id,
+              item.file,
+              (percent) => {
+                setUploadProgress({
+                  currentIndex: i + 1,
+                  total: stagedFiles.length,
+                  percent,
+                  currentFileName: item.fileName,
+                });
+              }
+            );
+            uploadedCount += 1;
+          } catch (uploadErr) {
+            failedUploads.push(
+              uploadErr instanceof Error
+                ? `${item.fileName}: ${uploadErr.message}`
+                : `${item.fileName}: تعذر رفع الملف`
+            );
+          }
+        }
+      }
+
+      setUploadProgress(null);
       setShowCreate(false);
       setTitle('');
       setDescription('');
       setRequiredSkills('');
+      setStagedFiles([]);
+      setDeadline(defaultFutureDeadline(14));
+
+      if (failedUploads.length > 0) {
+        setCreatedFeedback({
+          taskId: created.task.id,
+          message: `تم نشر المهمة بنجاح (تم إرفاق ${uploadedCount} ملفات)، لكن تعذر رفع: ${failedUploads.join('، ')}`,
+        });
+      } else {
+        setCreatedFeedback({
+          taskId: created.task.id,
+          message:
+            uploadedCount > 0
+              ? `تم نشر المهمة وإرفاق ${uploadedCount} ملفات بنجاح.`
+              : 'تم نشر المهمة التعليمية بنجاح.',
+        });
+      }
+
       await loadTasks();
     } catch (err) {
+      setUploadProgress(null);
       setError(err instanceof Error ? err.message : 'تعذر نشر المهمة');
     } finally {
       setSubmitting(false);
@@ -125,6 +231,24 @@ export function TasksPage() {
       />
 
       <div className="container-xxl px-3 px-sm-4 py-4 py-md-5 space-y-5">
+        {createdFeedback && (
+          <StateBanner
+            variant="success"
+            message={
+              <div className="flex flex-wrap items-center gap-3">
+                <span>{createdFeedback.message}</span>
+                <Link
+                  to={`/tasks/${createdFeedback.taskId}`}
+                  className="font-bold text-[#0F766E] underline"
+                >
+                  عرض تفاصيل المهمة والمرفقات
+                </Link>
+              </div>
+            }
+            onDismiss={() => setCreatedFeedback(null)}
+          />
+        )}
+
         {/* Filters */}
         <div className="jusoor-card p-3 p-sm-4">
           <div className="row g-3">
@@ -242,12 +366,23 @@ export function TasksPage() {
                       <span className="font-mono-num">
                         {isAr ? 'الموعد النهائي:' : 'Deadline:'} {task.deadline}
                       </span>
+                      {(task.attachmentsCount ?? 0) > 0 && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="inline-flex items-center gap-1 font-semibold text-[#0F766E]">
+                            <i className="bi bi-paperclip" aria-hidden="true" />
+                            <span>
+                              {task.attachmentsCount} {isAr ? 'مرفقات' : 'attachments'}
+                            </span>
+                          </span>
+                        </>
+                      )}
                     </div>
                   </div>
 
                   <div className="flex md:flex-col items-center md:items-end justify-between gap-2 shrink-0 md:text-end pt-3 md:pt-0 border-t md:border-t-0 border-[#EDF2F7]">
                     <div className="font-mono-num text-xl font-bold text-[#102A43]">
-                      ${task.budget}
+                      {formatVirtualCredits(task.budget, isAr ? 'ar' : 'en')}
                     </div>
                     <div className="text-xs font-semibold text-[#247BA0] tabular-nums">
                       {task.offersCount} {isAr ? 'عروض مقدّمة' : 'offers'}
@@ -268,7 +403,7 @@ export function TasksPage() {
           aria-modal="true"
           aria-labelledby="create-task-title"
         >
-          <div className="jusoor-card w-full max-w-lg p-5 sm:p-6 my-auto space-y-4">
+          <div className="jusoor-card w-full max-w-2xl p-5 sm:p-6 my-auto space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-[#DCE5F0]">
               <h2
                 id="create-task-title"
@@ -358,7 +493,7 @@ export function TasksPage() {
               <div className="row g-2.5">
                 <div className="col-6 col-sm-4">
                   <label className="block text-xs font-semibold text-[#172B4D] mb-1">
-                    الميزانية (USD)
+                    الميزانية (ج.م افتراضي)
                   </label>
                   <input
                     type="number"
@@ -422,12 +557,22 @@ export function TasksPage() {
                   />
                 </div>
               </div>
+              <TaskAttachmentsField
+                stagedFiles={stagedFiles}
+                onAddFiles={handleAddStagedFiles}
+                onRemoveStagedFile={handleRemoveStagedFile}
+                uploadProgress={uploadProgress}
+                errorMessage={attachmentError}
+                onDismissMessages={() => setAttachmentError(null)}
+                disabled={submitting}
+              />
+
               <button
                 type="submit"
                 disabled={submitting}
                 className="btn-jusoor-primary w-full py-2.5 text-sm cursor-pointer"
               >
-                {submitting ? 'جارٍ النشر...' : 'نشر المهمة التعليمية'}
+                {submitting ? 'جارٍ النشر ورفع المرفقات...' : 'نشر المهمة التعليمية'}
               </button>
             </form>
           </div>

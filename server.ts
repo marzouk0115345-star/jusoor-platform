@@ -3,6 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import express from 'express';
 import { createApp } from './src/server/app.ts';
+import { processExpiredEscrowReleases } from './src/server/services/walletService.ts';
 
 const app = createApp();
 const PORT = Number(process.env.PORT || 3000);
@@ -27,6 +28,21 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`JUSOOR server running on http://0.0.0.0:${PORT}`);
+
+    let escrowSweepRunning = false;
+    const runEscrowSweep = async () => {
+      if (escrowSweepRunning) return;
+      escrowSweepRunning = true;
+      try {
+        await processExpiredEscrowReleases();
+      } catch (err) {
+        console.error('Escrow auto-release sweep error:', err);
+      } finally {
+        escrowSweepRunning = false;
+      }
+    };
+    setTimeout(runEscrowSweep, 5_000).unref();
+    setInterval(runEscrowSweep, 15 * 60_000).unref();
   });
 }
 

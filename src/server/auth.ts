@@ -5,8 +5,9 @@ import { getAuth } from 'firebase-admin/auth';
 import { eq } from 'drizzle-orm';
 import firebaseConfig from '../../firebase-applet-config.json' with { type: 'json' };
 import { db } from '../db/index.ts';
-import { users, roles, userRoles } from '../db/schema.ts';
+import { users, roles, userRoles, wallets } from '../db/schema.ts';
 import type { RoleCode } from '../lib/domain.ts';
+import { ensureWalletForFirebaseNewUser } from './services/walletService.ts';
 
 if (!getApps().length) {
   initializeApp({
@@ -94,6 +95,19 @@ export interface AuthenticatedUser {
   accountStatus: string;
   isDemo: boolean;
   roles: RoleCode[];
+  wallet?: {
+    id: number;
+    userId: number;
+    availableBalance: string;
+    heldEarningsBalance: string;
+    frozenEarningsBalance: string;
+    releasedEarningsTotal: string;
+    totalWelcomeCredits: string;
+    totalSpent: string;
+    totalRefunded: string;
+    currency: string;
+    isFrozen: boolean;
+  } | null;
 }
 
 export interface AuthRequest extends Request {
@@ -110,11 +124,30 @@ async function loadUserWithRolesById(
     .limit(1);
   if (!userRow || userRow.accountStatus === 'SUSPENDED') return null;
 
-  const roleRows = await db
-    .select({ code: roles.code })
-    .from(userRoles)
-    .innerJoin(roles, eq(userRoles.roleId, roles.id))
-    .where(eq(userRoles.userId, userRow.id));
+  const [roleRows, [walletRow]] = await Promise.all([
+    db
+      .select({ code: roles.code })
+      .from(userRoles)
+      .innerJoin(roles, eq(userRoles.roleId, roles.id))
+      .where(eq(userRoles.userId, userRow.id)),
+    db
+      .select({
+        id: wallets.id,
+        userId: wallets.userId,
+        availableBalance: wallets.availableBalance,
+        heldEarningsBalance: wallets.heldEarningsBalance,
+        frozenEarningsBalance: wallets.frozenEarningsBalance,
+        releasedEarningsTotal: wallets.releasedEarningsTotal,
+        totalWelcomeCredits: wallets.totalWelcomeCredits,
+        totalSpent: wallets.totalSpent,
+        totalRefunded: wallets.totalRefunded,
+        currency: wallets.currency,
+        isFrozen: wallets.isFrozen,
+      })
+      .from(wallets)
+      .where(eq(wallets.userId, userRow.id))
+      .limit(1),
+  ]);
 
   return {
     id: userRow.id,
@@ -125,6 +158,7 @@ async function loadUserWithRolesById(
     accountStatus: userRow.accountStatus,
     isDemo: userRow.isDemo,
     roles: roleRows.map((r) => r.code as RoleCode),
+    wallet: walletRow ?? null,
   };
 }
 
@@ -199,6 +233,7 @@ async function getOrCreateFirebaseUser(
             .onConflictDoNothing();
         }
       }
+      await ensureWalletForFirebaseNewUser(userId);
     }
   }
 

@@ -3,14 +3,27 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {
   detectImageFormatFromBytes,
+  detectMessageAttachmentSignature,
+  detectTaskAttachmentSignature,
+  getMaxBytesForMessageAttachmentKind,
   MAX_COURSE_IMAGE_BYTES,
+  MAX_MESSAGE_VIDEO_BYTES,
+  MAX_TASK_ATTACHMENT_BYTES,
+  sanitizeAttachmentDisplayName,
   validateCourseImageMeta,
+  validateMessageAttachmentMeta,
+  validateTaskAttachmentMeta,
+  type MessageAttachmentKind,
 } from '../lib/domain.ts';
 
-export type UploadCategory = 'courses' | 'centers';
+export type UploadCategory = 'courses' | 'centers' | 'tasks' | 'messages';
 
 const UPLOADS_ROOT = path.resolve(process.cwd(), 'uploads');
 const SAFE_FILENAME_PATTERN = /^[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp)$/;
+const SAFE_TASK_FILENAME_PATTERN =
+  /^task-\d+-[a-zA-Z0-9_-]+\.(pdf|doc|docx|ppt|pptx|xls|xlsx|txt|jpg|jpeg|png|zip)$/;
+const SAFE_MESSAGE_FILENAME_PATTERN =
+  /^msg-\d+-\d+-[a-zA-Z0-9_-]+\.(pdf|doc|docx|ppt|pptx|xls|xlsx|txt|jpg|jpeg|png|webp|zip|mp4|webm)$/;
 
 export function getCategoryDir(category: UploadCategory): string {
   return path.resolve(UPLOADS_ROOT, category);
@@ -172,3 +185,225 @@ export function isAllowedStoredImageUrl(
   }
   return false;
 }
+
+export function resolveSafeTaskAttachmentPath(storageKey?: string | null): string | null {
+  if (!storageKey || !SAFE_TASK_FILENAME_PATTERN.test(storageKey)) {
+    return null;
+  }
+  const baseDir = getCategoryDir('tasks');
+  const resolved = path.resolve(baseDir, storageKey);
+  if (!resolved.startsWith(baseDir + path.sep)) {
+    return null;
+  }
+  return resolved;
+}
+
+export async function saveValidatedTaskAttachmentUpload(params: {
+  taskId: number;
+  mimeType: string;
+  fileName?: string;
+  buffer: Buffer;
+  existingCount: number;
+  existingTotalBytes: number;
+}): Promise<
+  | {
+      ok: true;
+      storageKey: string;
+      displayFileName: string;
+      fileExtension: string;
+      mimeType: string;
+      sizeBytes: number;
+    }
+  | {
+      ok: false;
+      status: number;
+      error: string;
+    }
+> {
+  if (!Buffer.isBuffer(params.buffer) || params.buffer.length === 0) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'لم يتم استلام الملف أو أن الملف فارغ.',
+    };
+  }
+
+  if (params.buffer.length > MAX_TASK_ATTACHMENT_BYTES) {
+    return {
+      ok: false,
+      status: 413,
+      error: 'حجم الملف الواحد يتجاوز الحد الأقصى المسموح به (10 ميجابايت).',
+    };
+  }
+
+  const displayFileName = sanitizeAttachmentDisplayName(params.fileName);
+  const metaCheck = validateTaskAttachmentMeta({
+    fileName: displayFileName,
+    mimeType: params.mimeType,
+    sizeBytes: params.buffer.length,
+    existingCount: params.existingCount,
+    existingTotalBytes: params.existingTotalBytes,
+  });
+
+  if (!metaCheck.valid || !metaCheck.extension || !metaCheck.canonicalMime) {
+    return {
+      ok: false,
+      status: 400,
+      error: metaCheck.error || 'ملف المرفق غير صالح.',
+    };
+  }
+
+  const sigCheck = detectTaskAttachmentSignature(params.buffer, metaCheck.extension);
+  if (!sigCheck.valid) {
+    return {
+      ok: false,
+      status: 400,
+      error: sigCheck.error || 'محتوى الملف لا يطابق الصيغة المعلنة.',
+    };
+  }
+
+  const storageKey = `task-${params.taskId}-${crypto.randomUUID()}.${metaCheck.extension}`;
+  const dir = await ensureUploadDir('tasks');
+  const fullPath = path.resolve(dir, storageKey);
+  if (!fullPath.startsWith(dir + path.sep)) {
+    return { ok: false, status: 400, error: 'مسار الحفظ غير صالح.' };
+  }
+
+  await fs.writeFile(fullPath, params.buffer);
+
+  return {
+    ok: true,
+    storageKey,
+    displayFileName,
+    fileExtension: metaCheck.extension,
+    mimeType: metaCheck.canonicalMime,
+    sizeBytes: params.buffer.length,
+  };
+}
+
+export async function deleteTaskAttachmentFile(storageKey?: string | null): Promise<void> {
+  const resolved = resolveSafeTaskAttachmentPath(storageKey);
+  if (!resolved) return;
+  try {
+    await fs.unlink(resolved);
+  } catch {
+    // Ignore ENOENT if already deleted
+  }
+}
+
+export function resolveSafeMessageAttachmentPath(storageKey?: string | null): string | null {
+  if (!storageKey || !SAFE_MESSAGE_FILENAME_PATTERN.test(storageKey)) {
+    return null;
+  }
+  const baseDir = getCategoryDir('messages');
+  const resolved = path.resolve(baseDir, storageKey);
+  if (!resolved.startsWith(baseDir + path.sep)) {
+    return null;
+  }
+  return resolved;
+}
+
+export async function saveValidatedMessageAttachmentUpload(params: {
+  conversationId: number;
+  messageId: number;
+  mimeType: string;
+  fileName?: string;
+  buffer: Buffer;
+  existingCount: number;
+  existingTotalBytes: number;
+}): Promise<
+  | {
+      ok: true;
+      storageKey: string;
+      displayFileName: string;
+      fileExtension: string;
+      mimeType: string;
+      attachmentKind: MessageAttachmentKind;
+      sizeBytes: number;
+    }
+  | {
+      ok: false;
+      status: number;
+      error: string;
+    }
+> {
+  if (!Buffer.isBuffer(params.buffer) || params.buffer.length === 0) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'لم يتم استلام المرفق أو أن الملف فارغ.',
+    };
+  }
+
+  if (params.buffer.length > MAX_MESSAGE_VIDEO_BYTES) {
+    return {
+      ok: false,
+      status: 413,
+      error: 'حجم المرفق يتجاوز الحد الأقصى المسموح به (25 ميجابايت).',
+    };
+  }
+
+  const displayFileName = sanitizeAttachmentDisplayName(params.fileName);
+  const metaCheck = validateMessageAttachmentMeta({
+    fileName: displayFileName,
+    mimeType: params.mimeType,
+    sizeBytes: params.buffer.length,
+    existingCount: params.existingCount,
+    existingTotalBytes: params.existingTotalBytes,
+  });
+
+  if (
+    !metaCheck.valid ||
+    !metaCheck.extension ||
+    !metaCheck.canonicalMime ||
+    !metaCheck.attachmentKind
+  ) {
+    const isTooLarge =
+      metaCheck.attachmentKind &&
+      params.buffer.length > getMaxBytesForMessageAttachmentKind(metaCheck.attachmentKind);
+    return {
+      ok: false,
+      status: isTooLarge ? 413 : 400,
+      error: metaCheck.error || 'ملف المرفق غير صالح.',
+    };
+  }
+
+  const sigCheck = detectMessageAttachmentSignature(params.buffer, metaCheck.extension);
+  if (!sigCheck.valid) {
+    return {
+      ok: false,
+      status: 400,
+      error: sigCheck.error || 'محتوى الملف لا يطابق الصيغة المعلنة.',
+    };
+  }
+
+  const storageKey = `msg-${params.conversationId}-${params.messageId}-${crypto.randomUUID()}.${metaCheck.extension}`;
+  const dir = await ensureUploadDir('messages');
+  const fullPath = path.resolve(dir, storageKey);
+  if (!fullPath.startsWith(dir + path.sep)) {
+    return { ok: false, status: 400, error: 'مسار الحفظ غير صالح.' };
+  }
+
+  await fs.writeFile(fullPath, params.buffer);
+
+  return {
+    ok: true,
+    storageKey,
+    displayFileName,
+    fileExtension: metaCheck.extension,
+    mimeType: metaCheck.canonicalMime,
+    attachmentKind: metaCheck.attachmentKind,
+    sizeBytes: params.buffer.length,
+  };
+}
+
+export async function deleteMessageAttachmentFile(storageKey?: string | null): Promise<void> {
+  const resolved = resolveSafeMessageAttachmentPath(storageKey);
+  if (!resolved) return;
+  try {
+    await fs.unlink(resolved);
+  } catch {
+    // Ignore ENOENT if already deleted
+  }
+}
+

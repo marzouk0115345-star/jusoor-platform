@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import {
   apiFetch,
   LANGUAGE_OF_INSTRUCTION_LABELS,
-  formatCurrencyPrice,
+  formatVirtualCredits,
 } from '../lib/api';
 import { SafeImage } from '../components/SafeImage';
 import { TeacherSessionsBookingSection } from '../components/TeacherSessionsBookingSection';
@@ -464,11 +464,13 @@ export function InstructorProfilePage() {
                       <div className="text-[11px] text-[#64748B] pt-1 font-mono-num">
                         {langs && `${isAr ? 'اللغات:' : 'Lang:'} ${langs}`}
                         {ta.hourlyRate &&
-                          ` · ${formatCurrencyPrice(
-                            ta.hourlyRate,
-                            ta.currency || 'EGP',
-                            isAr ? 'ar' : 'en'
-                          )}`}
+                          ` · ${
+                            Number(ta.hourlyRate) <= 0
+                              ? isAr
+                                ? 'مجانية'
+                                : 'Free'
+                              : formatVirtualCredits(ta.hourlyRate, isAr ? 'ar' : 'en')
+                          }`}
                       </div>
                     </button>
                   </div>

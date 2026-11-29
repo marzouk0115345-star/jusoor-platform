@@ -9,6 +9,28 @@ export function getAuthToken(): string | null {
   return inMemoryToken;
 }
 
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  requiresDispute?: boolean;
+  data?: Record<string, unknown>;
+
+  constructor(
+    message: string,
+    status: number,
+    data?: Record<string, unknown>
+  ) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.data = data;
+    if (data && typeof data.code === 'string') this.code = data.code;
+    if (data && typeof data.requiresDispute === 'boolean') {
+      this.requiresDispute = data.requiresDispute;
+    }
+  }
+}
+
 export async function apiFetch<T>(
   path: string,
   options: RequestInit = {}
@@ -38,7 +60,7 @@ export async function apiFetch<T>(
     const errMsg =
       (typeof data.error === 'string' && data.error) ||
       `فشل الطلب برمز ${res.status}`;
-    throw new Error(errMsg);
+    throw new ApiError(errMsg, res.status, data);
   }
 
   return data as T;
@@ -121,8 +143,64 @@ export {
   reorderCourseLessons,
   validateCourseLessonInput,
   validateCoursePublishReadiness,
+  MAX_TASK_ATTACHMENT_BYTES,
+  MAX_TASK_ATTACHMENTS_COUNT,
+  MAX_TASK_ATTACHMENTS_TOTAL_BYTES,
+  TASK_ATTACHMENT_ACCEPT_ATTR,
+  formatFileSizeAr,
+  getTaskAttachmentExtension,
+  getTaskAttachmentPreviewKind,
+  isPreviewableTaskAttachment,
+  getTaskAttachmentVisualInfo,
+  validateTaskAttachmentMeta,
+  MAX_MESSAGE_FILE_BYTES,
+  MAX_MESSAGE_IMAGE_BYTES,
+  MAX_MESSAGE_VIDEO_BYTES,
+  MAX_MESSAGE_ATTACHMENTS_COUNT,
+  MAX_MESSAGE_ATTACHMENTS_TOTAL_BYTES,
+  MESSAGE_FILE_ACCEPT_ATTR,
+  MESSAGE_IMAGE_ACCEPT_ATTR,
+  MESSAGE_VIDEO_ACCEPT_ATTR,
+  MESSAGE_ALL_ACCEPT_ATTR,
+  classifyMessageAttachmentKind,
+  getMaxBytesForMessageAttachmentKind,
+  validateMessageAttachmentMeta,
+  isSafeExternalHttpUrl,
+  tokenizeMessageTextWithLinks,
+  extractSafeUrlsFromText,
+  getNotificationVisualMeta,
   type IndividualSlotStatus,
+  type TaskAttachmentPreviewKind,
+  type MessageAttachmentKind,
+  type MessageTextToken,
+  type SafeMessageLinkPreview,
+  type NotificationVisualMeta,
 } from './domain';
+
+export {
+  DEFAULT_WELCOME_BONUS_AMOUNT,
+  DEFAULT_COMMISSION_RATE_PERCENT,
+  DEFAULT_ESCROW_HOLD_DAYS,
+  VIRTUAL_WALLET_CURRENCY,
+  VIRTUAL_WALLET_DISCLAIMER_AR,
+  VIRTUAL_WALLET_SHORT_DISCLAIMER_AR,
+  VIRTUAL_WALLET_BADGE_AR,
+  VIRTUAL_WALLET_DISCLAIMER_EN,
+  WALLET_TX_TYPE_LABELS_AR,
+  WALLET_SERVICE_TYPE_LABELS_AR,
+  WALLET_PAYMENT_STATUS_LABELS_AR,
+  WALLET_EARNING_STATUS_LABELS_AR,
+  DISPUTE_STATUS_LABELS_AR,
+  formatVirtualCredits,
+  calculateVirtualPurchaseSplit,
+  type WalletTransactionType,
+  type WalletServiceType,
+  type WalletPaymentStatus,
+  type WalletEarningStatus,
+  type DisputeStatus,
+  type LedgerEntrySide,
+  type LedgerAccountCode,
+} from './walletDomain';
 
 export const DELIVERY_MODE_LABELS_AR: Record<string, string> = {
   ONLINE: 'عن بُعد (أونلاين)',
@@ -213,6 +291,8 @@ export interface TeachingSessionItem {
     requestedAt: string;
     respondedAt: string | null;
     cancelledAt: string | null;
+    payment?: WalletPaymentItem | null;
+    activeDispute?: WalletDisputeItem | null;
   } | null;
 }
 
@@ -1124,6 +1204,640 @@ export interface PublicCenterProfileResponse {
   teachers: PublicCenterTeacherItem[];
   courses: PublicCenterCourseItem[];
 }
+
+export interface TaskAttachmentItem {
+  id: number;
+  taskId: number;
+  fileName: string;
+  fileExtension: string;
+  mimeType: string;
+  sizeBytes: number | null;
+  uploadedByUserId: number | null;
+  createdAt: string;
+  downloadUrl: string;
+  isPreviewable: boolean;
+}
+
+export function uploadTaskAttachmentWithProgress(
+  taskId: number,
+  file: File,
+  onProgress?: (percent: number) => void
+): Promise<{ attachment: TaskAttachmentItem }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `/api/tasks/${taskId}/attachments`, true);
+    if (inMemoryToken) {
+      xhr.setRequestHeader('Authorization', `Bearer ${inMemoryToken}`);
+    }
+    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+    xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
+
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable && onProgress) {
+        const pct = Math.min(99, Math.round((ev.loaded / ev.total) * 100));
+        onProgress(pct);
+      }
+    };
+
+    xhr.onload = () => {
+      let data: Record<string, unknown> = {};
+      try {
+        data = xhr.responseText
+          ? (JSON.parse(xhr.responseText) as Record<string, unknown>)
+          : {};
+      } catch {
+        data = {};
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        if (onProgress) onProgress(100);
+        resolve(data as { attachment: TaskAttachmentItem });
+      } else {
+        reject(
+          new Error(
+            (typeof data.error === 'string' && data.error) ||
+              `تعذر رفع الملف "${file.name}" (رمز ${xhr.status}).`
+          )
+        );
+      }
+    };
+
+    xhr.onerror = () => {
+      reject(new Error(`حدث خطأ في الشبكة أثناء رفع الملف "${file.name}".`));
+    };
+
+    xhr.send(file);
+  });
+}
+
+export async function fetchProtectedTaskAttachmentBlob(
+  downloadUrl: string,
+  mode: 'download' | 'preview' = 'download'
+): Promise<{ blob: Blob; contentType: string }> {
+  const headers = new Headers();
+  if (inMemoryToken) {
+    headers.set('Authorization', `Bearer ${inMemoryToken}`);
+  }
+  const sep = downloadUrl.includes('?') ? '&' : '?';
+  const targetUrl =
+    mode === 'preview' ? `${downloadUrl}${sep}mode=preview` : downloadUrl;
+
+  const res = await fetch(targetUrl, {
+    method: 'GET',
+    headers,
+  });
+
+  if (!res.ok) {
+    let errMsg = `تعذر الوصول إلى الملف (رمز ${res.status}).`;
+    try {
+      const json = (await res.json()) as { error?: string };
+      if (json.error) errMsg = json.error;
+    } catch {
+      // ignore non-JSON body
+    }
+    throw new Error(errMsg);
+  }
+
+  const blob = await res.blob();
+  return {
+    blob,
+    contentType: res.headers.get('Content-Type') || blob.type || 'application/octet-stream',
+  };
+}
+
+export function triggerBlobFileDownload(blob: Blob, fileName: string): void {
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = fileName || 'attachment';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => {
+    URL.revokeObjectURL(objectUrl);
+  }, 5000);
+}
+
+export interface MessageAttachmentItem {
+  id: number;
+  messageId: number;
+  fileName: string;
+  fileExtension: string;
+  mimeType: string;
+  fileSize: number;
+  attachmentKind: 'FILE' | 'IMAGE' | 'VIDEO';
+  downloadUrl: string;
+  createdAt?: string;
+}
+
+export interface ConversationMemberItem {
+  userId: number;
+  fullName: string;
+}
+
+export interface ConversationItem {
+  id: number;
+  subject: string;
+  taskId: number | null;
+  bookingId: number | null;
+  sessionId?: number | null;
+  taskTitle?: string | null;
+  taskStatus?: string | null;
+  bookingTopic?: string | null;
+  bookingScheduledStart?: string | null;
+  bookingStatus?: string | null;
+  sessionTitle?: string | null;
+  sessionStartTime?: string | null;
+  sessionStatus?: string | null;
+  unreadCount?: number;
+  members: ConversationMemberItem[];
+  lastMessage?: {
+    id: number;
+    senderUserId: number;
+    body: string;
+    createdAt: string;
+    attachmentsCount?: number;
+  } | null;
+}
+
+export interface MessageItem {
+  id: number;
+  conversationId: number;
+  senderUserId: number;
+  senderName: string;
+  body: string;
+  isRead: boolean;
+  createdAt: string;
+  attachments?: MessageAttachmentItem[];
+}
+
+export interface ResolvedNotificationItem {
+  id: number;
+  userId?: number;
+  type: string;
+  title: string;
+  body: string;
+  linkUrl: string | null;
+  relatedEntityType?: string | null;
+  relatedEntityId?: number | null;
+  senderUserId?: number | null;
+  senderName?: string | null;
+  conversationId?: number | null;
+  taskId?: number | null;
+  offerId?: number | null;
+  bookingId?: number | null;
+  sessionId?: number | null;
+  courseId?: number | null;
+  lessonId?: number | null;
+  isRead: boolean;
+  createdAt: string;
+  targetUrl?: string;
+  available?: boolean;
+  unavailableReason?: string | null;
+  fallbackUrl?: string;
+  entityLabel?: string | null;
+}
+
+export async function uploadMessageAttachmentWithProgress(
+  conversationId: number,
+  messageId: number,
+  file: File,
+  onProgress?: (percent: number) => void
+): Promise<{ attachment: MessageAttachmentItem }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(
+      'POST',
+      `/api/conversations/${conversationId}/messages/${messageId}/attachments`
+    );
+    if (inMemoryToken) {
+      xhr.setRequestHeader('Authorization', `Bearer ${inMemoryToken}`);
+    }
+    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+    xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
+
+    xhr.upload.onprogress = (evt) => {
+      if (evt.lengthComputable && onProgress) {
+        const pct = Math.min(99, Math.round((evt.loaded / evt.total) * 100));
+        onProgress(pct);
+      }
+    };
+
+    xhr.onload = () => {
+      let data: Record<string, unknown> = {};
+      try {
+        data = JSON.parse(xhr.responseText || '{}') as Record<string, unknown>;
+      } catch {
+        data = {};
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        if (onProgress) onProgress(100);
+        resolve(data as { attachment: MessageAttachmentItem });
+      } else {
+        reject(
+          new Error(
+            (typeof data.error === 'string' && data.error) ||
+              `تعذر رفع المرفق "${file.name}" (رمز ${xhr.status}).`
+          )
+        );
+      }
+    };
+
+    xhr.onerror = () => {
+      reject(new Error(`حدث خطأ في الشبكة أثناء رفع المرفق "${file.name}".`));
+    };
+
+    xhr.send(file);
+  });
+}
+
+export async function deleteEmptyMessage(
+  conversationId: number,
+  messageId: number
+): Promise<{ deletedId: number }> {
+  return apiFetch<{ deletedId: number }>(
+    `/api/conversations/${conversationId}/messages/${messageId}`,
+    { method: 'DELETE' }
+  );
+}
+
+export async function openTaskConversation(
+  taskId: number,
+  teacherUserId?: number
+): Promise<{ conversation: { id: number; subject: string; taskId: number | null }; reused: boolean }> {
+  return apiFetch<{
+    conversation: { id: number; subject: string; taskId: number | null };
+    reused: boolean;
+  }>(`/api/tasks/${taskId}/conversation`, {
+    method: 'POST',
+    body: JSON.stringify(teacherUserId ? { teacherUserId } : {}),
+  });
+}
+
+export async function openBookingConversation(
+  bookingId: number
+): Promise<{ conversation: { id: number; subject: string; bookingId: number | null }; reused: boolean }> {
+  return apiFetch<{
+    conversation: { id: number; subject: string; bookingId: number | null };
+    reused: boolean;
+  }>(`/api/bookings/${bookingId}/conversation`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export async function resolveNotificationDestination(
+  notificationId: number,
+  markRead = true
+): Promise<{ notification: ResolvedNotificationItem }> {
+  const qs = markRead ? '?markRead=true' : '';
+  return apiFetch<{ notification: ResolvedNotificationItem }>(
+    `/api/notifications/${notificationId}/resolve${qs}`
+  );
+}
+
+export async function markAllNotificationsRead(): Promise<{ updated: boolean }> {
+  return apiFetch<{ updated: boolean }>('/api/notifications/read-all', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export interface WalletSummary {
+  id?: number;
+  userId?: number;
+  availableBalance: number;
+  heldEarningsBalance: number;
+  frozenEarningsBalance: number;
+  releasedEarningsTotal: number;
+  totalWelcomeCredits: number;
+  totalSpent: number;
+  totalRefunded: number;
+  currency: string;
+  isFrozen: boolean;
+  frozenReason?: string | null;
+}
+
+export interface WalletLedgerEntryItem {
+  id: number;
+  transactionId: number;
+  walletId: number | null;
+  userId: number | null;
+  accountCode: string;
+  entrySide: 'DEBIT' | 'CREDIT';
+  amount: string;
+  balanceBefore: string;
+  balanceAfter: string;
+  currency: string;
+  description: string;
+  createdAt: string;
+}
+
+export interface WalletTransactionItem {
+  id: number;
+  reference: string;
+  transactionType: string;
+  serviceType: string;
+  entityId: number | null;
+  paymentId: number | null;
+  userId: number | null;
+  counterpartyUserId: number | null;
+  userName?: string | null;
+  userEmail?: string | null;
+  counterpartyName?: string | null;
+  grossAmount: string;
+  commissionRate: string;
+  commissionAmount: string;
+  netAmount: string;
+  currency: string;
+  status: string;
+  reason: string;
+  createdByUserId: number | null;
+  createdAt: string;
+  entries?: WalletLedgerEntryItem[];
+}
+
+export interface WalletPaymentItem {
+  id: number;
+  paymentReference: string;
+  payerUserId: number;
+  payeeUserId: number | null;
+  entityType: string;
+  entityId: number;
+  serviceTitle?: string | null;
+  amount: string;
+  commissionRate: string;
+  commissionAmount: string;
+  netAmount: string;
+  currency: string;
+  status: string;
+  paymentMode: string;
+  deliveredAt?: string | null;
+  releaseEligibleAt?: string | null;
+  releasedAt?: string | null;
+  refundedAt?: string | null;
+  createdAt: string;
+  payerName?: string | null;
+  payeeName?: string | null;
+}
+
+export interface WalletDisputeItem {
+  id: number;
+  disputeReference: string;
+  paymentId: number;
+  serviceType: string;
+  entityId: number;
+  openedByUserId: number;
+  againstUserId: number;
+  openedByName?: string | null;
+  againstName?: string | null;
+  resolvedByName?: string | null;
+  reason: string;
+  details: string;
+  status: string;
+  resolutionNote: string | null;
+  resolvedByUserId: number | null;
+  resolvedAt: string | null;
+  createdAt: string;
+  payment?: Partial<WalletPaymentItem> | null;
+}
+
+export interface WalletOverviewResponse {
+  wallet: WalletSummary;
+  welcomeGrant: {
+    id: number;
+    amount: string;
+    currency: string;
+    grantReason: string;
+    grantedAt: string;
+  } | null;
+  transactions: WalletTransactionItem[];
+  payments: WalletPaymentItem[];
+  disputes: WalletDisputeItem[];
+  currency: string;
+  disclaimer: string;
+  shortDisclaimer: string;
+  virtualBadge: string;
+}
+
+export interface AdminWalletOverviewResponse {
+  isVirtualSimulation: boolean;
+  disclaimer: string;
+  config: {
+    commissionRatePercent: number;
+    welcomeBonusAmount: number;
+    welcomeBonusEnabled: boolean;
+    escrowReleaseDays: number;
+  };
+  summary: {
+    walletsCount: number;
+    welcomeGrantsCount: number;
+    totalWelcomeCreditsGranted: number;
+    totalAvailableBalances: number;
+    totalHeldEarnings: number;
+    totalFrozenEarnings: number;
+    totalReleasedEarnings: number;
+    totalRefundedVolume: number;
+    totalVirtualPurchaseVolume: number;
+    totalVirtualCommission: number;
+    openDisputesCount: number;
+  };
+  auditLogs: Array<{
+    id: number;
+    actorUserId: number | null;
+    actorName?: string | null;
+    action: string;
+    targetType: string;
+    targetId: number | null;
+    summary: string;
+    createdAt: string;
+  }>;
+}
+
+export interface WelcomeBackfillPreviewResponse {
+  welcomeBonusEnabled: boolean;
+  welcomeBonusAmount: number;
+  totalExistingUsers: number;
+  alreadyGrantedCount: number;
+  eligibleCount: number;
+  eligibleRealCount: number;
+  eligibleDemoCount: number;
+  eligibleQaCount: number;
+  eligibleUsers: Array<{
+    id: number;
+    fullName: string;
+    email: string;
+    isDemo: boolean;
+    recordOrigin: 'REAL' | 'DEMO' | 'QA_TEST';
+    roles: string[];
+    createdAt: string;
+  }>;
+}
+
+export function createIdempotencyKey(prefix = 'jusoor'): string {
+  const rand =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  return `${prefix}-${rand}`;
+}
+
+export async function fetchMyWallet(): Promise<WalletOverviewResponse> {
+  return apiFetch<WalletOverviewResponse>('/api/wallet');
+}
+
+export async function fetchMyDisputes(): Promise<{ disputes: WalletDisputeItem[] }> {
+  return apiFetch<{ disputes: WalletDisputeItem[] }>('/api/disputes/mine');
+}
+
+export async function openPaymentDispute(payload: {
+  paymentId?: number;
+  serviceType?: 'COURSE_ENROLLMENT' | 'TASK_OFFER' | 'BOOKING' | 'SESSION_ENROLLMENT';
+  entityId?: number;
+  reason: string;
+  details: string;
+}): Promise<{ dispute: WalletDisputeItem; message: string }> {
+  return apiFetch<{ dispute: WalletDisputeItem; message: string }>('/api/disputes', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function confirmCourseCompletion(courseId: number): Promise<{
+  confirmed: boolean;
+  earningsReleased: boolean;
+  payment: WalletPaymentItem | null;
+}> {
+  return apiFetch(`/api/courses/${courseId}/confirm-completion`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export async function cancelCourseEnrollment(
+  courseId: number,
+  reason?: string
+): Promise<{
+  enrollment: { id: number; status: string };
+  payment: WalletPaymentItem | null;
+  refunded: boolean;
+}> {
+  return apiFetch(`/api/courses/${courseId}/cancel-enrollment`, {
+    method: 'POST',
+    body: JSON.stringify(reason ? { reason } : {}),
+  });
+}
+
+export async function confirmSessionEnrollmentCompletion(
+  enrollmentId: number
+): Promise<{
+  confirmed: boolean;
+  earningsReleased: boolean;
+  payment: WalletPaymentItem | null;
+}> {
+  return apiFetch(`/api/session-enrollments/${enrollmentId}/confirm-completion`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export async function fetchAdminWalletOverview(): Promise<AdminWalletOverviewResponse> {
+  return apiFetch<AdminWalletOverviewResponse>('/api/admin/wallet/overview');
+}
+
+export async function fetchAdminWalletTransactions(params?: {
+  type?: string;
+  serviceType?: string;
+  origin?: string;
+  userId?: number;
+  q?: string;
+}): Promise<{ transactions: Array<WalletTransactionItem & { recordOrigin?: string }> }> {
+  const qs = new URLSearchParams();
+  if (params?.type) qs.set('type', params.type);
+  if (params?.serviceType) qs.set('serviceType', params.serviceType);
+  if (params?.origin) qs.set('origin', params.origin);
+  if (params?.userId) qs.set('userId', String(params.userId));
+  if (params?.q) qs.set('q', params.q);
+  const query = qs.toString();
+  return apiFetch(`/api/admin/wallet/transactions${query ? `?${query}` : ''}`);
+}
+
+export async function fetchAdminUserWallet(userId: number): Promise<
+  WalletOverviewResponse & {
+    user: {
+      id: number;
+      fullName: string;
+      email: string;
+      accountStatus: string;
+      isDemo: boolean;
+      recordOrigin?: string;
+    };
+  }
+> {
+  return apiFetch(`/api/admin/wallet/users/${userId}`);
+}
+
+export async function adjustAdminUserWallet(payload: {
+  targetUserId: number;
+  direction: 'CREDIT' | 'DEBIT';
+  amount: number;
+  reason: string;
+  idempotencyKey?: string;
+}): Promise<{ wallet: WalletSummary; transaction: WalletTransactionItem; idempotentReplay?: boolean }> {
+  return apiFetch('/api/admin/wallet/adjust', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function previewAdminWelcomeBackfill(): Promise<WelcomeBackfillPreviewResponse> {
+  return apiFetch<WelcomeBackfillPreviewResponse>('/api/admin/wallet/welcome-backfill/preview');
+}
+
+export async function executeAdminWelcomeBackfill(payload: {
+  userIds?: number[];
+  includeDemo?: boolean;
+  includeQa?: boolean;
+}): Promise<{
+  grantedCount: number;
+  skippedCount: number;
+  totalCreditedAmount: number;
+}> {
+  return apiFetch('/api/admin/wallet/welcome-backfill/execute', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function triggerAdminEscrowReleaseCheck(): Promise<{
+  checkedCount: number;
+  releasedCount: number;
+}> {
+  return apiFetch('/api/admin/wallet/process-escrow-releases', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export async function fetchAdminDisputes(status?: string): Promise<{
+  disputes: Array<WalletDisputeItem & { recordOrigin?: string }>;
+}> {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+  return apiFetch(`/api/admin/disputes${qs}`);
+}
+
+export async function resolveAdminDispute(
+  disputeId: number,
+  payload: {
+    decision: 'RELEASE_TO_PROVIDER' | 'REFUND_BUYER';
+    resolutionNote: string;
+  }
+): Promise<{ dispute: WalletDisputeItem; message: string }> {
+  return apiFetch(`/api/admin/disputes/${disputeId}/resolve`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
 
 
 

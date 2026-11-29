@@ -1,18 +1,27 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
+import { useParams, Link, useSearchParams } from 'react-router-dom';
 import {
   apiFetch,
+  ApiError,
+  cancelCourseEnrollment,
+  confirmCourseCompletion,
   COURSE_STATUS_LABELS_AR,
+  createIdempotencyKey,
   formatArabicLessonOrdinal,
-  formatCurrencyPrice,
+  formatVirtualCredits,
   LEVEL_LABELS_AR,
+  VIRTUAL_WALLET_SHORT_DISCLAIMER_AR,
+  WALLET_PAYMENT_STATUS_LABELS_AR,
   type ProviderCourseItem,
+  type WalletDisputeItem,
+  type WalletPaymentItem,
 } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { SafeImage } from '../components/SafeImage';
 import { TeacherSessionsBookingSection } from '../components/TeacherSessionsBookingSection';
 import { FormattedLessonContent } from '../components/courses/FormattedLessonContent';
 import { CourseEditorModal } from '../components/courses/CourseEditorModal';
+import { OpenDisputeModal } from '../components/wallet/OpenDisputeModal';
 import { PageHeader } from '../components/ui/PageHeader';
 import { StateBanner } from '../components/ui/StateBanner';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -78,6 +87,8 @@ interface CourseDetailResponse {
     totalLessonsCount: number;
     completionPercent: number;
   } | null;
+  payment?: WalletPaymentItem | null;
+  activeDispute?: WalletDisputeItem | null;
   quizzes: Array<{
     id: number;
     title: string;
@@ -120,10 +131,12 @@ interface CourseDetailResponse {
 
 export function CourseDetailPage() {
   const { id } = useParams();
-  const { user, openAuthModal } = useAuth();
+  const [searchParams] = useSearchParams();
+  const { user, openAuthModal, refreshUser } = useAuth();
   const [data, setData] = useState<CourseDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeLessonId, setActiveLessonId] = useState<number | null>(null);
+  const [highlightedLessonId, setHighlightedLessonId] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [quizSelection, setQuizSelection] = useState<Record<number, number>>({});
@@ -131,25 +144,61 @@ export function CourseDetailPage() {
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
   const [editModalOpen, setEditModalOpen] = useState(false);
+  const [enrolling, setEnrolling] = useState(false);
+  const [disputeModalOpen, setDisputeModalOpen] = useState(false);
+  const lessonViewerRef = useRef<HTMLDivElement | null>(null);
 
   const loadCourse = useCallback(async () => {
     setLoading(true);
     try {
       const res = await apiFetch<CourseDetailResponse>(`/api/courses/${id}`);
       setData(res);
-      if (res.lessons.length > 0 && !activeLessonId) {
-        setActiveLessonId(res.lessons[0].id);
+      const requestedLessonId = Number(searchParams.get('lessonId'));
+      if (
+        Number.isInteger(requestedLessonId) &&
+        requestedLessonId > 0 &&
+        res.lessons.some((l) => l.id === requestedLessonId)
+      ) {
+        setActiveLessonId(requestedLessonId);
+      } else if (res.lessons.length > 0) {
+        setActiveLessonId((prev) =>
+          prev && res.lessons.some((l) => l.id === prev) ? prev : res.lessons[0].id
+        );
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تعذر تحميل الدورة');
     } finally {
       setLoading(false);
     }
-  }, [id, activeLessonId]);
+  }, [id, searchParams]);
 
   useEffect(() => {
     loadCourse();
-  }, [loadCourse]);
+  }, [loadCourse, user?.id]);
+
+  useEffect(() => {
+    if (loading || !data) return;
+    const requestedLessonId = Number(searchParams.get('lessonId'));
+    if (!Number.isInteger(requestedLessonId) || requestedLessonId <= 0) return;
+
+    const matched = data.lessons.find((l) => l.id === requestedLessonId);
+    if (!matched) return;
+
+    setActiveLessonId(matched.id);
+    setHighlightedLessonId(matched.id);
+    if (!matched.unlocked) {
+      setFeedback(
+        `تم تحديد الدرس "${matched.title}". يرجى التسجيل في الدورة لفتح محتواه الكامل.`
+      );
+    }
+    if (lessonViewerRef.current) {
+      lessonViewerRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    const timer = window.setTimeout(() => {
+      setHighlightedLessonId(null);
+    }, 4500);
+    return () => window.clearTimeout(timer);
+  }, [loading, data, searchParams]);
 
   const handleEnroll = async () => {
     if (!user) {
@@ -158,16 +207,65 @@ export function CourseDetailPage() {
     }
     setError(null);
     setFeedback(null);
+    setEnrolling(true);
     try {
-      await apiFetch(`/api/courses/${id}/enroll`, { method: 'POST' });
+      const idempotencyKey = createIdempotencyKey(`course-${id}`);
+      await apiFetch(`/api/courses/${id}/enroll`, {
+        method: 'POST',
+        body: JSON.stringify({ idempotencyKey }),
+      });
       setFeedback(
         Number(data?.course.price || 0) > 0
-          ? 'تم تسجيلك في الدورة وإنشاء سجل معاملة مالية في وضع التجربة (Sandbox).'
+          ? 'تم تسجيلك في الدورة وخصم التكلفة من رصيد محفظتك الافتراضية، وحفظ المستحقات في الضمان.'
           : 'تم تسجيلك في الدورة بنجاح!'
       );
       await loadCourse();
+      await refreshUser();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تعذر التسجيل');
+    } finally {
+      setEnrolling(false);
+    }
+  };
+
+  const handleConfirmCourseCompletion = async () => {
+    if (!data) return;
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await confirmCourseCompletion(data.course.id);
+      setFeedback(
+        res.earningsReleased
+          ? 'تم تأكيد إتمام الدورة وتحرير المستحقات الافتراضية للمدرّب.'
+          : 'تم تسجيل تأكيد إتمام الدورة.'
+      );
+      await loadCourse();
+      await refreshUser();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر تأكيد إتمام الدورة.');
+    }
+  };
+
+  const handleCancelCourseEnrollment = async () => {
+    if (!data) return;
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await cancelCourseEnrollment(data.course.id);
+      setFeedback(
+        res.refunded
+          ? 'تم إلغاء اشتراكك واسترداد المبلغ الافتراضي بالكامل إلى محفظتك.'
+          : 'تم إلغاء الاشتراك في الدورة.'
+      );
+      await loadCourse();
+      await refreshUser();
+    } catch (err) {
+      if (err instanceof ApiError && err.requiresDispute && data.payment) {
+        setError(err.message);
+        setDisputeModalOpen(true);
+        return;
+      }
+      setError(err instanceof Error ? err.message : 'تعذر إلغاء الاشتراك.');
     }
   };
 
@@ -397,10 +495,9 @@ export function CourseDetailPage() {
                   المستوى: {LEVEL_LABELS_AR[data.course.level] || data.course.level}
                 </span>
                 <span className="px-2.5 py-1 rounded-md bg-[#F8FBFF] border border-[#DCE5F0] text-[#102A43] font-mono-num font-bold">
-                  {formatCurrencyPrice(
-                    data.course.price,
-                    data.course.currency || 'USD'
-                  )}
+                  {Number(data.course.price) <= 0
+                    ? 'مجانية'
+                    : formatVirtualCredits(data.course.price)}
                 </span>
                 {data.course.centerName && (
                   <span className="px-2.5 py-1 rounded-md bg-[#F8FBFF] border border-[#DCE5F0] text-[#64748B] font-semibold">
@@ -478,28 +575,91 @@ export function CourseDetailPage() {
                     <>
                       <button
                         type="button"
+                        disabled={enrolling}
                         onClick={handleEnroll}
-                        className="btn-jusoor-primary px-5 py-2.5 text-sm cursor-pointer"
+                        data-testid="course-enroll-btn"
+                        className="btn-jusoor-primary px-5 py-2.5 text-sm cursor-pointer disabled:opacity-60"
                       >
-                        {Number(data.course.price) === 0
+                        {enrolling
+                          ? 'جارٍ تنفيذ الاشتراك...'
+                          : Number(data.course.price) === 0
                           ? 'التسجيل المجاني في الدورة'
-                          : `التسجيل في الدورة (${formatCurrencyPrice(
-                              data.course.price,
-                              data.course.currency || 'USD'
+                          : `الاشتراك من المحفظة الافتراضية (${formatVirtualCredits(
+                              data.course.price
                             )})`}
                       </button>
                       {Number(data.course.price) > 0 && (
-                        <span className="text-xs text-[#64748B]">
-                          تُسجل المعاملة المالية في سجل الدفع التجريبي (Sandbox)
-                        </span>
+                        <div className="text-xs text-[#64748B] space-y-0.5">
+                          <div>
+                            {VIRTUAL_WALLET_SHORT_DISCLAIMER_AR}
+                            {user?.wallet
+                              ? ` · رصيدك المتاح: ${formatVirtualCredits(
+                                  user.wallet.availableBalance
+                                )}`
+                              : ''}
+                          </div>
+                        </div>
                       )}
                     </>
                   )}
                 </div>
               ) : (
-                <div className="inline-flex items-center gap-2 text-xs font-bold text-[#0F766E] bg-[#E8F8F5] px-3.5 py-2 rounded-lg border border-[#99E2D8]">
-                  <i className="bi bi-award-fill" aria-hidden="true" />
-                  <span>أنت مسجل في هذه الدورة</span>
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex items-center gap-2 text-xs font-bold text-[#0F766E] bg-[#E8F8F5] px-3.5 py-2 rounded-lg border border-[#99E2D8]">
+                      <i className="bi bi-award-fill" aria-hidden="true" />
+                      <span>أنت مسجل في هذه الدورة</span>
+                    </div>
+                    {data.payment && (
+                      <span
+                        data-testid="course-payment-status-badge"
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
+                          data.payment.status === 'RELEASED'
+                            ? 'bg-[#E8F8F5] text-[#0F766E] border-[#99E2D8]'
+                            : data.payment.status === 'FROZEN'
+                            ? 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]'
+                            : 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
+                        }`}
+                      >
+                        حالة الضمان:{' '}
+                        {WALLET_PAYMENT_STATUS_LABELS_AR[data.payment.status] ||
+                          data.payment.status}
+                      </span>
+                    )}
+                  </div>
+
+                  {data.payment && data.payment.status === 'HELD' && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleConfirmCourseCompletion}
+                        data-testid="course-confirm-completion-btn"
+                        className="btn-jusoor-navy px-3.5 py-1.5 text-xs cursor-pointer"
+                      >
+                        تأكيد إتمام الدورة وتحرير المستحقات
+                      </button>
+                      {(data.progress?.completedLessonsCount ?? 0) === 0 && (
+                        <button
+                          type="button"
+                          onClick={handleCancelCourseEnrollment}
+                          data-testid="course-cancel-refund-btn"
+                          className="px-3.5 py-1.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2] text-xs font-semibold cursor-pointer"
+                        >
+                          إلغاء واسترداد قبل بدء الدروس
+                        </button>
+                      )}
+                      {!data.activeDispute && (
+                        <button
+                          type="button"
+                          onClick={() => setDisputeModalOpen(true)}
+                          data-testid="course-open-dispute-btn"
+                          className="px-3.5 py-1.5 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] text-[#92400E] hover:bg-[#FEF3C7] text-xs font-semibold cursor-pointer"
+                        >
+                          فتح نزاع
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -600,7 +760,15 @@ export function CourseDetailPage() {
           </div>
 
           <div className="col-12 col-lg-7">
-            <div className="jusoor-card p-4 sm:p-6 h-full space-y-4">
+            <div
+              ref={lessonViewerRef}
+              id="course-lesson-viewer"
+              className={`jusoor-card p-4 sm:p-6 h-full space-y-4 transition-all ${
+                highlightedLessonId && activeLesson?.id === highlightedLessonId
+                  ? 'ring-2 ring-[#20B8A6] bg-[#F0FDFA]/40'
+                  : ''
+              }`}
+            >
               {activeLesson ? (
                 <>
                   <div className="flex items-center justify-between gap-4 pb-3 border-b border-[#EDF2F7]">
@@ -832,6 +1000,21 @@ export function CourseDetailPage() {
           onSaved={async () => {
             setFeedback('تم حفظ تعديلات الدورة والمحتوى بنجاح.');
             await loadCourse();
+          }}
+        />
+      )}
+
+      {data.payment && (
+        <OpenDisputeModal
+          open={disputeModalOpen}
+          paymentId={data.payment.id}
+          serviceTitle={data.course.title}
+          amount={data.payment.amount}
+          onClose={() => setDisputeModalOpen(false)}
+          onDisputeOpened={async (msg) => {
+            setFeedback(msg);
+            await loadCourse();
+            await refreshUser();
           }}
         />
       )}

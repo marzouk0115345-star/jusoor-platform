@@ -34,6 +34,7 @@ import {
   groupMembers,
   platformSettings,
   notifications,
+  disputes,
 } from '../../db/schema.ts';
 import {
   requireAuth,
@@ -43,7 +44,6 @@ import {
 } from '../auth.ts';
 import {
   calculateCompletionPercent,
-  calculateCommissionAndNet,
   canCourseAcceptNewEnrollment,
   gradeQuizAttempt,
   MAX_COURSE_IMAGE_BYTES,
@@ -61,6 +61,13 @@ import {
   resolveAnchorFieldId,
   validateCourseCurriculumIds,
 } from '../courseHelpers.ts';
+import {
+  executeServicePurchaseTx,
+  findPaymentByEntityTx,
+  refundPurchaseTx,
+  releasePaymentEarningsTx,
+} from '../services/walletService.ts';
+import { canRefundBeforeExecution } from '../../lib/walletDomain.ts';
 
 const router = Router();
 
@@ -479,6 +486,8 @@ router.get('/courses/:id', optionalAuth, async (req: AuthRequest, res) => {
     let enrollmentRow: typeof enrollments.$inferSelect | null = null;
     let progressRow: typeof progress.$inferSelect | null = null;
     let completedLessonIds: number[] = [];
+    let enrollmentPayment: typeof payments.$inferSelect | null = null;
+    let activeDispute: typeof disputes.$inferSelect | null = null;
 
     if (req.authUser) {
       const [enr] = await db
@@ -491,7 +500,7 @@ router.get('/courses/:id', optionalAuth, async (req: AuthRequest, res) => {
           )
         )
         .limit(1);
-      if (enr) {
+      if (enr && enr.status !== 'CANCELLED') {
         enrollmentRow = enr;
         const [prog] = await db
           .select()
@@ -510,6 +519,17 @@ router.get('/courses/:id', optionalAuth, async (req: AuthRequest, res) => {
             )
           );
         completedLessonIds = lpRows.map((x) => x.lessonId);
+
+        enrollmentPayment = await findPaymentByEntityTx(db, 'COURSE_ENROLLMENT', enr.id);
+        if (enrollmentPayment) {
+          const [openDisp] = await db
+            .select()
+            .from(disputes)
+            .where(eq(disputes.paymentId, enrollmentPayment.id))
+            .orderBy(desc(disputes.id))
+            .limit(1);
+          activeDispute = openDisp ?? null;
+        }
       }
     }
 
@@ -549,7 +569,7 @@ router.get('/courses/:id', optionalAuth, async (req: AuthRequest, res) => {
     }));
 
     const enrollmentsCountRows = await db
-      .select({ id: enrollments.id })
+      .select({ id: enrollments.id, status: enrollments.status })
       .from(enrollments)
       .where(eq(enrollments.courseId, courseId));
 
@@ -643,12 +663,14 @@ router.get('/courses/:id', optionalAuth, async (req: AuthRequest, res) => {
         ...courseRow,
         fieldNameAr: resolvedFieldNameAr,
         customFieldName: courseRow.customFieldName || resolvedFieldNameAr,
-        enrollmentsCount: enrollmentsCountRows.length,
+        enrollmentsCount: enrollmentsCountRows.filter((e) => e.status !== 'CANCELLED').length,
         canManage: isInstructorOrAdmin,
       },
       lessons: safeLessons,
       enrollment: enrollmentRow,
       progress: progressRow,
+      payment: enrollmentPayment,
+      activeDispute,
       quizzes: canAccessFullLessons ? quizzesWithQuestions : [],
       assignments: canAccessFullLessons ? assignmentsWithSubs : [],
       reviews: courseReviews,
@@ -1229,6 +1251,35 @@ router.post(
         })
         .returning();
 
+      const enrolledStudents = await db
+        .select({ studentUserId: enrollments.studentUserId })
+        .from(enrollments)
+        .where(eq(enrollments.courseId, courseId));
+
+      const recipients = Array.from(
+        new Set(
+          enrolledStudents
+            .map((e) => e.studentUserId)
+            .filter((uid) => uid !== req.authUser!.id)
+        )
+      );
+      if (recipients.length > 0) {
+        await db.insert(notifications).values(
+          recipients.map((studentUid) => ({
+            userId: studentUid,
+            type: 'LESSON',
+            title: 'تمت إضافة درس جديد',
+            body: `أضاف المدرّب درس "${createdLesson.title}" في دورة "${courseRow.title}".`,
+            linkUrl: `/courses/${courseId}?lessonId=${createdLesson.id}`,
+            relatedEntityType: 'LESSON',
+            relatedEntityId: createdLesson.id,
+            senderUserId: req.authUser!.id,
+            courseId,
+            lessonId: createdLesson.id,
+          }))
+        );
+      }
+
       const lessons = await db
         .select()
         .from(courseLessons)
@@ -1510,6 +1561,13 @@ router.delete(
 router.post('/courses/:id/enroll', requireAuth, async (req: AuthRequest, res) => {
   try {
     const courseId = Number(req.params.id);
+    const idempotencyKey =
+      (typeof req.headers['idempotency-key'] === 'string' &&
+        req.headers['idempotency-key'].trim()) ||
+      (typeof req.body?.idempotencyKey === 'string' &&
+        req.body.idempotencyKey.trim()) ||
+      null;
+
     const [courseRow] = await db
       .select({
         id: courses.id,
@@ -1526,14 +1584,15 @@ router.post('/courses/:id/enroll', requireAuth, async (req: AuthRequest, res) =>
       .innerJoin(users, eq(courses.instructorUserId, users.id))
       .where(eq(courses.id, courseId))
       .limit(1);
-    if (
-      !courseRow ||
-      courseRow.instructorStatus !== 'ACTIVE'
-    ) {
+    if (!courseRow || courseRow.instructorStatus !== 'ACTIVE') {
       return res.status(404).json({ error: 'الدورة غير متاحة للتسجيل.' });
     }
 
-    const existing = await db
+    if (courseRow.instructorUserId === req.authUser!.id) {
+      return res.status(400).json({ error: 'لا يمكنك شراء أو التسجيل في دورتك التدريبية الخاصة.' });
+    }
+
+    const [existing] = await db
       .select()
       .from(enrollments)
       .where(
@@ -1544,12 +1603,28 @@ router.post('/courses/:id/enroll', requireAuth, async (req: AuthRequest, res) =>
       )
       .limit(1);
 
-    if (existing.length > 0) {
+    if (existing && existing.status !== 'CANCELLED') {
+      if (idempotencyKey) {
+        const existingPay = await findPaymentByEntityTx(db, 'COURSE_ENROLLMENT', existing.id);
+        if (existingPay && existingPay.idempotencyKey === idempotencyKey) {
+          const [prog] = await db
+            .select()
+            .from(progress)
+            .where(eq(progress.enrollmentId, existing.id))
+            .limit(1);
+          return res.status(200).json({
+            idempotentReplay: true,
+            enrollment: existing,
+            progress: prog ?? null,
+            payment: existingPay,
+          });
+        }
+      }
       return res.status(409).json({ error: 'أنت مسجل بالفعل في هذه الدورة.' });
     }
 
     const activeEnrList = await db
-      .select({ id: enrollments.id })
+      .select({ id: enrollments.id, status: enrollments.status })
       .from(enrollments)
       .where(eq(enrollments.courseId, courseId));
 
@@ -1557,7 +1632,7 @@ router.post('/courses/:id/enroll', requireAuth, async (req: AuthRequest, res) =>
       status: courseRow.status,
       enrollmentStatus: courseRow.enrollmentStatus,
       maxStudents: courseRow.maxStudents,
-      activeEnrolledCount: activeEnrList.length,
+      activeEnrolledCount: activeEnrList.filter((e) => e.status !== 'CANCELLED').length,
     });
     if (!enrollCheck.allowed) {
       return res.status(400).json({ error: enrollCheck.reason || 'التسجيل مغلق في هذه الدورة.' });
@@ -1568,32 +1643,76 @@ router.post('/courses/:id/enroll', requireAuth, async (req: AuthRequest, res) =>
       .from(courseLessons)
       .where(eq(courseLessons.courseId, courseId));
 
-    const [commissionSetting] = await db
-      .select()
-      .from(platformSettings)
-      .where(eq(platformSettings.key, 'commission_rate_percent'))
-      .limit(1);
-    const commissionRate = commissionSetting ? Number(commissionSetting.value) : 10;
-
     const result = await db.transaction(async (tx) => {
-      const [enr] = await tx
-        .insert(enrollments)
-        .values({
-          courseId,
-          studentUserId: req.authUser!.id,
-          status: 'ACTIVE',
-        })
-        .returning();
+      let enr: typeof enrollments.$inferSelect;
+      let prog: typeof progress.$inferSelect;
 
-      const [prog] = await tx
-        .insert(progress)
-        .values({
-          enrollmentId: enr.id,
-          completedLessonsCount: 0,
-          totalLessonsCount: lessonsList.length,
-          completionPercent: 0,
-        })
-        .returning();
+      if (existing && existing.status === 'CANCELLED') {
+        const [reactivated] = await tx
+          .update(enrollments)
+          .set({
+            status: 'ACTIVE',
+            enrolledAt: new Date(),
+            completedAt: null,
+            completionConfirmedAt: null,
+          })
+          .where(eq(enrollments.id, existing.id))
+          .returning();
+        enr = reactivated;
+        await tx
+          .delete(lessonProgress)
+          .where(eq(lessonProgress.enrollmentId, enr.id));
+        const [existingProg] = await tx
+          .select()
+          .from(progress)
+          .where(eq(progress.enrollmentId, enr.id))
+          .limit(1);
+        if (existingProg) {
+          const [resetProg] = await tx
+            .update(progress)
+            .set({
+              completedLessonsCount: 0,
+              totalLessonsCount: lessonsList.length,
+              completionPercent: 0,
+              lastAccessedAt: new Date(),
+            })
+            .where(eq(progress.id, existingProg.id))
+            .returning();
+          prog = resetProg;
+        } else {
+          const [createdProg] = await tx
+            .insert(progress)
+            .values({
+              enrollmentId: enr.id,
+              completedLessonsCount: 0,
+              totalLessonsCount: lessonsList.length,
+              completionPercent: 0,
+            })
+            .returning();
+          prog = createdProg;
+        }
+      } else {
+        const [createdEnr] = await tx
+          .insert(enrollments)
+          .values({
+            courseId,
+            studentUserId: req.authUser!.id,
+            status: 'ACTIVE',
+          })
+          .returning();
+        enr = createdEnr;
+
+        const [createdProg] = await tx
+          .insert(progress)
+          .values({
+            enrollmentId: enr.id,
+            completedLessonsCount: 0,
+            totalLessonsCount: lessonsList.length,
+            completionPercent: 0,
+          })
+          .returning();
+        prog = createdProg;
+      }
 
       if (courseRow.centerId) {
         const [studentUserRow] = await tx
@@ -1613,61 +1732,203 @@ router.post('/courses/:id/enroll', requireAuth, async (req: AuthRequest, res) =>
       }
 
       let paymentRecord = null;
+      let idempotentReplay = false;
       const priceNum = Number(courseRow.price);
       if (priceNum > 0) {
-        const { gross, commission, net } = calculateCommissionAndNet(
-          priceNum,
-          commissionRate
-        );
-        const ref = `JSR-CRS-${Date.now()}-${enr.id}`;
-        const [pay] = await tx
-          .insert(payments)
-          .values({
-            payerUserId: req.authUser!.id,
-            payeeUserId: courseRow.instructorUserId,
-            entityType: 'COURSE_ENROLLMENT',
-            entityId: enr.id,
-            amount: gross.toFixed(2),
-            commissionAmount: commission.toFixed(2),
-            netAmount: net.toFixed(2),
-            paymentMode: process.env.PAYMENT_PROVIDER_KEY
-              ? 'GATEWAY_LIVE'
-              : 'SANDBOX_PENDING',
-            status: process.env.PAYMENT_PROVIDER_KEY
-              ? 'PENDING'
-              : 'PENDING_SETUP',
-            paymentReference: ref,
-          })
-          .returning();
-        paymentRecord = pay;
-
-        await tx.insert(earnings).values({
+        const purchaseOutcome = await executeServicePurchaseTx(tx, {
+          buyerUserId: req.authUser!.id,
           providerUserId: courseRow.instructorUserId,
-          paymentId: pay.id,
-          grossAmount: gross.toFixed(2),
-          commissionAmount: commission.toFixed(2),
-          netAmount: net.toFixed(2),
-          status: 'PENDING',
+          serviceType: 'COURSE_ENROLLMENT',
+          entityType: 'COURSE_ENROLLMENT',
+          entityId: enr.id,
+          serviceTitle: `دورة: ${courseRow.title}`,
+          amount: priceNum,
+          idempotencyKey,
+          deliveryConfirmedImmediately: false,
+          metadata: { courseId: courseRow.id },
         });
+        paymentRecord = purchaseOutcome.payment;
+        idempotentReplay = purchaseOutcome.idempotentReplay;
       }
 
       await tx.insert(notifications).values({
         userId: courseRow.instructorUserId,
-        type: 'SYSTEM',
+        type: 'COURSE',
         title: 'تسجيل متعلّم جديد في دورتك',
         body: `التحق ${req.authUser!.fullName} بدورة "${courseRow.title}".`,
         linkUrl: `/courses/${courseRow.id}`,
+        relatedEntityType: 'COURSE',
+        relatedEntityId: courseRow.id,
+        senderUserId: req.authUser!.id,
+        courseId: courseRow.id,
       });
 
-      return { enrollment: enr, progress: prog, payment: paymentRecord };
+      return { enrollment: enr, progress: prog, payment: paymentRecord, idempotentReplay };
     });
 
-    res.status(201).json(result);
+    res.status(result.idempotentReplay ? 200 : 201).json(result);
   } catch (error) {
+    const code = error instanceof Error ? error.message : '';
+    if (code === 'INSUFFICIENT_WALLET_BALANCE') {
+      return res.status(400).json({
+        error: 'رصيدك الافتراضي المتاح غير كافٍ لإتمام التسجيل في هذه الدورة.',
+      });
+    }
+    if (code === 'CANNOT_PURCHASE_SELF') {
+      return res.status(400).json({ error: 'لا يمكنك شراء دورتك التدريبية الخاصة.' });
+    }
+    if (code === 'BUYER_WALLET_FROZEN') {
+      return res.status(403).json({ error: 'محفظتك الافتراضية مجمدة مؤقتاً؛ تواصل مع الإدارة.' });
+    }
+    if (code === 'IDEMPOTENCY_KEY_CONFLICT') {
+      return res.status(409).json({ error: 'مفتاح عدم التكرار مستخدم لمعاملة أخرى.' });
+    }
     console.error('Enroll error:', error);
     res.status(500).json({ error: 'تعذر إتمام التسجيل في الدورة.' });
   }
 });
+
+router.post(
+  '/courses/:id/confirm-completion',
+  requireAuth,
+  async (req: AuthRequest, res) => {
+    try {
+      const courseId = Number(req.params.id);
+      const [enr] = await db
+        .select()
+        .from(enrollments)
+        .where(
+          and(
+            eq(enrollments.courseId, courseId),
+            eq(enrollments.studentUserId, req.authUser!.id)
+          )
+        )
+        .limit(1);
+
+      if (!enr || enr.status === 'CANCELLED') {
+        return res.status(404).json({ error: 'لم يتم العثور على تسجيل نشط في هذه الدورة.' });
+      }
+
+      const outcome = await db.transaction(async (tx) => {
+        const now = new Date();
+        await tx
+          .update(enrollments)
+          .set({
+            completionConfirmedAt: now,
+            ...(enr.status !== 'COMPLETED' ? { status: 'COMPLETED', completedAt: now } : {}),
+          })
+          .where(eq(enrollments.id, enr.id));
+
+        return releasePaymentEarningsTx(tx, {
+          entityType: 'COURSE_ENROLLMENT',
+          entityId: enr.id,
+          actorUserId: req.authUser!.id,
+          reason: 'تأكيد إتمام واستفادة المتعلّم من الدورة التدريبية',
+          now,
+        });
+      });
+
+      res.json({
+        confirmed: true,
+        released: outcome.released,
+        payment: outcome.payment,
+      });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : '';
+      if (code === 'DISPUTE_BLOCKS_RELEASE') {
+        return res.status(400).json({
+          error: 'يوجد نزاع مالي مفتوح على هذا الاشتراك ولا يمكن تحرير الأرباح قبل حسمه.',
+        });
+      }
+      console.error('Confirm course completion error:', error);
+      res.status(500).json({ error: 'تعذر تأكيد إتمام الدورة.' });
+    }
+  }
+);
+
+router.post(
+  '/courses/:id/cancel-enrollment',
+  requireAuth,
+  async (req: AuthRequest, res) => {
+    try {
+      const courseId = Number(req.params.id);
+      const schema = z.object({ reason: z.string().max(400).optional() });
+      const parsed = schema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ error: 'بيانات الإلغاء غير صالحة.' });
+      }
+
+      const [enr] = await db
+        .select()
+        .from(enrollments)
+        .where(
+          and(
+            eq(enrollments.courseId, courseId),
+            eq(enrollments.studentUserId, req.authUser!.id)
+          )
+        )
+        .limit(1);
+
+      if (!enr || enr.status === 'CANCELLED') {
+        return res.status(404).json({ error: 'لا يوجد تسجيل نشط لإلغائه.' });
+      }
+      if (enr.status === 'COMPLETED') {
+        return res.status(400).json({ error: 'لا يمكن إلغاء دورة مكتملة.' });
+      }
+
+      const [prog] = await db
+        .select()
+        .from(progress)
+        .where(eq(progress.enrollmentId, enr.id))
+        .limit(1);
+
+      const refundGate = canRefundBeforeExecution({
+        serviceType: 'COURSE_ENROLLMENT',
+        serviceStatus: enr.status,
+        completedLessonsCount: prog?.completedLessonsCount ?? 0,
+      });
+      if (!refundGate.allowed) {
+        return res.status(400).json({
+          error: refundGate.reason,
+          requiresDispute: true,
+        });
+      }
+
+      const outcome = await db.transaction(async (tx) => {
+        const refundRes = await refundPurchaseTx(tx, {
+          entityType: 'COURSE_ENROLLMENT',
+          entityId: enr.id,
+          actorUserId: req.authUser!.id,
+          reason:
+            parsed.data.reason?.trim() || 'إلغاء الاشتراك في الدورة قبل بدء الدروس',
+        });
+
+        const [cancelled] = await tx
+          .update(enrollments)
+          .set({ status: 'CANCELLED' })
+          .where(eq(enrollments.id, enr.id))
+          .returning();
+
+        return { enrollment: cancelled, payment: refundRes.payment, refunded: refundRes.refunded };
+      });
+
+      res.json(outcome);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : '';
+      if (code === 'ALREADY_REFUNDED') {
+        return res.status(409).json({ error: 'تم استرداد قيمة هذا الاشتراك مسبقاً.' });
+      }
+      if (code === 'DISPUTE_BLOCKS_DIRECT_REFUND') {
+        return res.status(400).json({ error: 'يوجد نزاع مفتوح؛ يرجى متابعة المراجعة الإدارية.' });
+      }
+      if (code === 'CANNOT_REFUND_RELEASED_PAYMENT') {
+        return res.status(400).json({ error: 'لا يمكن الاسترداد بعد تحرير الأرباح.' });
+      }
+      console.error('Cancel course enrollment error:', error);
+      res.status(500).json({ error: 'تعذر إلغاء التسجيل في الدورة.' });
+    }
+  }
+);
 
 router.post(
   '/courses/:id/lessons/:lessonId/complete',
@@ -1688,7 +1949,7 @@ router.post(
         )
         .limit(1);
 
-      if (!enr) {
+      if (!enr || enr.status === 'CANCELLED') {
         return res
           .status(403)
           .json({ error: 'يجب التسجيل في الدورة أولاً لإتمام الدروس.' });
@@ -1754,9 +2015,10 @@ router.post(
           .returning();
 
         if (percent === 100 && enr.status !== 'COMPLETED') {
+          const now = new Date();
           await tx
             .update(enrollments)
-            .set({ status: 'COMPLETED', completedAt: new Date() })
+            .set({ status: 'COMPLETED', completedAt: now, completionConfirmedAt: now })
             .where(eq(enrollments.id, enr.id));
 
           const [courseInfo] = await tx
@@ -1775,6 +2037,20 @@ router.post(
               credentialCode: `JSR-CERT-${Date.now()}-${enr.id}`,
             })
             .onConflictDoNothing();
+
+          try {
+            await releasePaymentEarningsTx(tx, {
+              entityType: 'COURSE_ENROLLMENT',
+              entityId: enr.id,
+              actorUserId: req.authUser!.id,
+              reason: 'إتمام 100% من دروس الدورة التدريبية وإصدار الشهادة',
+              now,
+            });
+          } catch (releaseErr) {
+            if (!(releaseErr instanceof Error && releaseErr.message === 'DISPUTE_BLOCKS_RELEASE')) {
+              throw releaseErr;
+            }
+          }
         }
 
         return prog;

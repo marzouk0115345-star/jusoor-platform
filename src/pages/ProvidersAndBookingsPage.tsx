@@ -1,13 +1,21 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   apiFetch,
+  ApiError,
   BOOKING_STATUS_LABELS_AR,
+  createIdempotencyKey,
   SERVICE_TYPE_LABELS_AR,
-  formatCurrencyPrice,
+  formatVirtualCredits,
+  openBookingConversation,
+  VIRTUAL_WALLET_SHORT_DISCLAIMER_AR,
+  WALLET_PAYMENT_STATUS_LABELS_AR,
+  type WalletDisputeItem,
+  type WalletPaymentItem,
 } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { TeacherSessionsBookingSection } from '../components/TeacherSessionsBookingSection';
+import { OpenDisputeModal } from '../components/wallet/OpenDisputeModal';
 import { PageHeader } from '../components/ui/PageHeader';
 import { StateBanner } from '../components/ui/StateBanner';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -52,12 +60,16 @@ interface BookingItem {
   scheduledEnd: string;
   price: string;
   status: string;
+  providerMarkedDelivered?: boolean;
   session: { meetingLink: string | null } | null;
+  payment?: WalletPaymentItem | null;
+  activeDispute?: WalletDisputeItem | null;
 }
 
 export function ProvidersAndBookingsPage() {
-  const { user, openAuthModal, locale } = useAuth();
+  const { user, openAuthModal, locale, refreshUser } = useAuth();
   const isAr = locale === 'ar';
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [providers, setProviders] = useState<ProviderItem[]>([]);
@@ -74,6 +86,15 @@ export function ProvidersAndBookingsPage() {
   const [notes, setNotes] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [openingBookingConvId, setOpeningBookingConvId] = useState<number | null>(null);
+  const [highlightedBookingId, setHighlightedBookingId] = useState<number | null>(null);
+  const [disputeTarget, setDisputeTarget] = useState<{
+    paymentId: number;
+    title: string;
+    amount: string;
+  } | null>(null);
+  const bookingsSectionRef = useRef<HTMLElement | null>(null);
+  const sessionsWrapperRef = useRef<HTMLDivElement | null>(null);
 
   // Add availability slot state (for providers)
   const [slotDate, setSlotDate] = useState('2026-12-02');
@@ -119,13 +140,56 @@ export function ProvidersAndBookingsPage() {
     loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    if (loading) return;
+    const focus = searchParams.get('focus');
+    const bookingIdParam = Number(searchParams.get('bookingId'));
+
+    if (focus === 'bookings' || (Number.isInteger(bookingIdParam) && bookingIdParam > 0)) {
+      if (Number.isInteger(bookingIdParam) && bookingIdParam > 0) {
+        setHighlightedBookingId(bookingIdParam);
+        const rowEl = document.querySelector(`[data-booking-id="${bookingIdParam}"]`);
+        if (rowEl) {
+          rowEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else if (bookingsSectionRef.current) {
+          bookingsSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      } else if (bookingsSectionRef.current) {
+        bookingsSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      const timer = window.setTimeout(() => setHighlightedBookingId(null), 4500);
+      return () => window.clearTimeout(timer);
+    }
+
+    if (focus === 'sessions' && sessionsWrapperRef.current) {
+      sessionsWrapperRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [loading, bookings.length, searchParams]);
+
+  const handleOpenBookingConversation = async (bookingId: number) => {
+    setError(null);
+    setOpeningBookingConvId(bookingId);
+    try {
+      const res = await openBookingConversation(bookingId);
+      navigate(`/messages/${res.conversation.id}`);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'تعذر فتح المحادثة المرتبطة بالحجز.'
+      );
+    } finally {
+      setOpeningBookingConvId(null);
+    }
+  };
+
   const handleQueryChange = (val: string) => {
     setQ(val);
+    const next = new URLSearchParams(searchParams);
     if (val.trim()) {
-      setSearchParams({ q: val.trim() }, { replace: true });
+      next.set('q', val.trim());
     } else {
-      setSearchParams({}, { replace: true });
+      next.delete('q');
     }
+    setSearchParams(next, { replace: true });
   };
 
   const filteredProviders = useMemo(() => {
@@ -151,13 +215,17 @@ export function ProvidersAndBookingsPage() {
           availabilityId: selectedSlot.slot.id,
           topic,
           notes,
+          idempotencyKey: createIdempotencyKey(`booking-${selectedSlot.slot.id}`),
         }),
       });
       setSelectedSlot(null);
       setTopic('');
       setNotes('');
-      setFeedback('تم إرسال طلب الحجز وحجز الموعد بنجاح.');
+      setFeedback(
+        'تم إرسال طلب الحجز وخصم التكلفة من محفظتك الافتراضية إلى الضمان بنجاح.'
+      );
       await loadData();
+      await refreshUser();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تعذر إتمام الحجز');
     }
@@ -185,17 +253,41 @@ export function ProvidersAndBookingsPage() {
     }
   };
 
-  const handleBookingStatus = async (bookingId: number, status: string) => {
+  const handleBookingStatus = async (booking: BookingItem, status: string) => {
     setError(null);
     setFeedback(null);
     try {
-      await apiFetch(`/api/bookings/${bookingId}/status`, {
+      const res = await apiFetch<{
+        deliveryMarked?: boolean;
+        earningsReleased?: boolean;
+        refunded?: boolean;
+      }>(`/api/bookings/${booking.id}/status`, {
         method: 'PATCH',
         body: JSON.stringify({ status }),
       });
-      setFeedback('تم تحديث حالة الحجز.');
+      if (res.deliveryMarked) {
+        setFeedback(
+          'تم تسجيل تقديم الجلسة. بانتظار تأكيد الطالب لتحرير الأرباح فوراً أو سيتم التحرير تلقائياً بعد 7 أيام.'
+        );
+      } else if (res.earningsReleased) {
+        setFeedback('تم تأكيد إتمام الجلسة وتحرير الأرباح الافتراضية لمقدّم الخدمة.');
+      } else if (res.refunded) {
+        setFeedback('تم إلغاء الحجز واسترداد المبلغ الافتراضي بالكامل إلى محفظة الطالب.');
+      } else {
+        setFeedback('تم تحديث حالة الحجز.');
+      }
       await loadData();
+      await refreshUser();
     } catch (err) {
+      if (err instanceof ApiError && err.requiresDispute && booking.payment) {
+        setError(err.message);
+        setDisputeTarget({
+          paymentId: booking.payment.id,
+          title: booking.topic,
+          amount: booking.payment.amount,
+        });
+        return;
+      }
       setError(err instanceof Error ? err.message : 'تعذر تحديث الحجز');
     }
   };
@@ -359,7 +451,13 @@ export function ProvidersAndBookingsPage() {
                         خبرة {p.yearsExperience} سنوات
                       </span>
                       <span className="font-mono-num font-bold text-[#102A43]">
-                        {formatCurrencyPrice(p.hourlyRate, p.currency || 'EGP', isAr ? 'ar' : 'en')} / ساعة
+                        {Number(p.hourlyRate) <= 0
+                          ? isAr
+                            ? 'مجانية'
+                            : 'Free'
+                          : `${formatVirtualCredits(p.hourlyRate, isAr ? 'ar' : 'en')} / ${
+                              isAr ? 'ساعة' : 'hr'
+                            }`}
                       </span>
                     </div>
 
@@ -412,7 +510,9 @@ export function ProvidersAndBookingsPage() {
         )}
 
         {/* Individual & Group Lesson Sessions Marketplace */}
-        <TeacherSessionsBookingSection onBookingUpdated={loadData} />
+        <div ref={sessionsWrapperRef}>
+          <TeacherSessionsBookingSection onBookingUpdated={loadData} />
+        </div>
 
         {/* Provider Availability Manager */}
         {isProvider && (
@@ -516,7 +616,10 @@ export function ProvidersAndBookingsPage() {
 
         {/* User's Bookings */}
         {user && (
-          <section className="jusoor-card p-4 p-sm-5 space-y-4">
+          <section
+            ref={bookingsSectionRef}
+            className="jusoor-card p-4 p-sm-5 space-y-4"
+          >
             <h2 className="font-display text-lg font-bold text-[#102A43] flex items-center gap-2 m-0">
               <i className="bi bi-calendar-check text-[#247BA0]" aria-hidden="true" />
               <span>حجوزاتي وجلساتي ({bookings.length})</span>
@@ -527,54 +630,129 @@ export function ProvidersAndBookingsPage() {
               <div className="divide-y divide-[#EDF2F7]">
                 {bookings.map((b) => {
                   const isBookingProvider = b.providerUserId === user.id;
+                  const isHighlighted = highlightedBookingId === b.id;
                   return (
                     <div
                       key={b.id}
-                      className="py-3.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      data-booking-id={b.id}
+                      className={`py-3.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl transition-all ${
+                        isHighlighted
+                          ? 'bg-[#F0FDFA] ring-2 ring-[#20B8A6] px-3'
+                          : ''
+                      }`}
                     >
                       <div className="space-y-1">
-                        <div className="text-xs text-[#64748B]">
-                          {SERVICE_TYPE_LABELS_AR[b.serviceType] || b.serviceType} ·{' '}
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
+                          <span>
+                            {SERVICE_TYPE_LABELS_AR[b.serviceType] || b.serviceType}
+                          </span>
+                          <span>·</span>
                           <span className="font-bold text-[#0F766E]">
                             {BOOKING_STATUS_LABELS_AR[b.status] || b.status}
                           </span>
+                          {b.payment && (
+                            <>
+                              <span>·</span>
+                              <span
+                                className={`px-2 py-0.5 rounded font-bold ${
+                                  b.payment.status === 'RELEASED'
+                                    ? 'bg-[#E8F8F5] text-[#0F766E]'
+                                    : b.payment.status === 'FROZEN'
+                                    ? 'bg-[#FEF2F2] text-[#991B1B]'
+                                    : b.payment.status === 'REFUNDED'
+                                    ? 'bg-[#EEF4FA] text-[#247BA0]'
+                                    : 'bg-[#FFFBEB] text-[#B45309]'
+                                }`}
+                              >
+                                {WALLET_PAYMENT_STATUS_LABELS_AR[b.payment.status] ||
+                                  b.payment.status}
+                              </span>
+                            </>
+                          )}
                         </div>
                         <div className="font-bold text-sm text-[#102A43]">
                           {b.topic}
                         </div>
                         <div className="text-xs text-[#64748B]">
                           الطالب: {b.studentName} · مقدّم الخدمة: {b.providerName} ·{' '}
-                          <span className="font-mono-num">{b.scheduledStart}</span>
+                          <span className="font-mono-num">{b.scheduledStart}</span> ·{' '}
+                          <span className="font-mono-num font-bold text-[#102A43]">
+                            {formatVirtualCredits(b.price)}
+                          </span>
                         </div>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={openingBookingConvId === b.id}
+                          onClick={() => void handleOpenBookingConversation(b.id)}
+                          data-testid={`booking-chat-btn-${b.id}`}
+                          className="btn-jusoor-outline px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                        >
+                          <i className="bi bi-chat-dots-fill text-[#0F766E]" aria-hidden="true" />
+                          <span>
+                            {openingBookingConvId === b.id
+                              ? 'جارٍ الفتح...'
+                              : 'فتح المحادثة'}
+                          </span>
+                        </button>
                         {isBookingProvider && b.status === 'PENDING' && (
                           <button
                             type="button"
-                            onClick={() => handleBookingStatus(b.id, 'CONFIRMED')}
+                            onClick={() => handleBookingStatus(b, 'CONFIRMED')}
                             className="btn-jusoor-primary px-3 py-1.5 text-xs inline-flex items-center gap-1 cursor-pointer"
                           >
                             <i className="bi bi-check-lg" aria-hidden="true" />
                             <span>تأكيد</span>
                           </button>
                         )}
-                        {b.status === 'CONFIRMED' && (
+                        {isBookingProvider &&
+                          b.status === 'CONFIRMED' &&
+                          !b.providerMarkedDelivered && (
+                            <button
+                              type="button"
+                              onClick={() => handleBookingStatus(b, 'COMPLETED')}
+                              className="btn-jusoor-navy px-3 py-1.5 text-xs cursor-pointer"
+                            >
+                              تأكيد تقديم الجلسة
+                            </button>
+                          )}
+                        {!isBookingProvider &&
+                          b.payment?.status === 'HELD' &&
+                          (b.status === 'CONFIRMED' || b.status === 'COMPLETED') && (
+                            <button
+                              type="button"
+                              onClick={() => handleBookingStatus(b, 'COMPLETED')}
+                              data-testid={`booking-confirm-completion-${b.id}`}
+                              className="btn-jusoor-navy px-3 py-1.5 text-xs cursor-pointer"
+                            >
+                              تأكيد إتمام الجلسة وتحرير الأرباح
+                            </button>
+                          )}
+                        {b.payment?.status === 'HELD' && !b.activeDispute && (
                           <button
                             type="button"
-                            onClick={() => handleBookingStatus(b.id, 'COMPLETED')}
-                            className="btn-jusoor-navy px-3 py-1.5 text-xs cursor-pointer"
+                            onClick={() =>
+                              setDisputeTarget({
+                                paymentId: b.payment!.id,
+                                title: b.topic,
+                                amount: b.payment!.amount,
+                              })
+                            }
+                            data-testid={`booking-open-dispute-${b.id}`}
+                            className="px-3 py-1.5 border border-[#FDE68A] bg-[#FFFBEB] text-[#92400E] hover:bg-[#FEF3C7] text-xs font-semibold rounded-[0.625rem] cursor-pointer"
                           >
-                            إتمام الجلسة
+                            فتح نزاع
                           </button>
                         )}
                         {(b.status === 'PENDING' || b.status === 'CONFIRMED') && (
                           <button
                             type="button"
-                            onClick={() => handleBookingStatus(b.id, 'CANCELLED')}
+                            onClick={() => handleBookingStatus(b, 'CANCELLED')}
                             className="btn-jusoor-outline px-3 py-1.5 text-xs cursor-pointer"
                           >
-                            إلغاء
+                            إلغاء واسترداد
                           </button>
                         )}
                       </div>
@@ -609,8 +787,18 @@ export function ProvidersAndBookingsPage() {
                 ({selectedSlot.slot.startTime} - {selectedSlot.slot.endTime})
               </div>
               <div className="font-mono-num font-bold text-[#102A43]">
-                التكلفة: ${selectedSlot.provider.hourlyRate}
+                التكلفة:{' '}
+                {formatVirtualCredits(
+                  selectedSlot.provider.hourlyRate,
+                  isAr ? 'ar' : 'en'
+                )}
               </div>
+              {user?.wallet && (
+                <div className="text-[#0F766E] font-semibold">
+                  رصيدك المتاح: {formatVirtualCredits(user.wallet.availableBalance)}
+                </div>
+              )}
+              <div className="text-[#B45309]">{VIRTUAL_WALLET_SHORT_DISCLAIMER_AR}</div>
             </div>
 
             <form onSubmit={handleBookSlot} className="space-y-3">
@@ -643,7 +831,7 @@ export function ProvidersAndBookingsPage() {
                   type="submit"
                   className="btn-jusoor-primary flex-1 py-2.5 text-sm cursor-pointer"
                 >
-                  تأكيد الحجز
+                  تأكيد الحجز والدفع من المحفظة
                 </button>
                 <button
                   type="button"
@@ -657,6 +845,19 @@ export function ProvidersAndBookingsPage() {
           </div>
         </div>
       )}
+
+      <OpenDisputeModal
+        open={Boolean(disputeTarget)}
+        paymentId={disputeTarget?.paymentId}
+        serviceTitle={disputeTarget?.title}
+        amount={disputeTarget?.amount}
+        onClose={() => setDisputeTarget(null)}
+        onDisputeOpened={async (msg) => {
+          setFeedback(msg);
+          await loadData();
+          await refreshUser();
+        }}
+      />
     </div>
   );
 }

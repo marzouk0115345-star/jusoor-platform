@@ -76,6 +76,7 @@ export async function ensureSeeded(): Promise<void> {
 async function runSeed(): Promise<void> {
   const existingRoles = await db.select().from(roles).limit(1);
   if (existingRoles.length > 0) {
+    await ensureWalletSettingsSeeded();
     await ensureLessonSessionsSeeded();
     await ensureEgyptianCurriculumSeeded();
     const existingSeededAssignments = await db
@@ -714,14 +715,22 @@ async function runSeed(): Promise<void> {
       type: 'TASK_OFFER',
       title: 'عرض جديد على مهمتك التعليمية',
       body: 'قدّم م. عمر الشريف عرضاً بقيمة 40 دولاراً لمهمة تطبيع قواعد البيانات.',
-      linkUrl: `/tasks/${task1.id}`,
+      linkUrl: `/tasks/${task1.id}?focus=offers`,
+      relatedEntityType: 'TASK',
+      relatedEntityId: task1.id,
+      senderUserId: expertId,
+      taskId: task1.id,
     },
     {
       userId: studentId,
-      type: 'BOOKING',
+      type: 'APPOINTMENT_CONFIRMED',
       title: 'تم تأكيد جلسة الإرشاد المهني',
       body: 'موعدك مع د. ليلى الحسن مؤكد يوم الإثنين الساعة 18:00.',
-      linkUrl: '/bookings',
+      linkUrl: `/providers?focus=bookings&bookingId=${booking1.id}`,
+      relatedEntityType: 'BOOKING',
+      relatedEntityId: booking1.id,
+      senderUserId: mentorId,
+      bookingId: booking1.id,
     },
   ]);
 
@@ -754,7 +763,26 @@ async function runSeed(): Promise<void> {
   });
 
   await db.insert(platformSettings).values([
-    { key: 'commission_rate_percent', value: '10', description: 'نسبة عمولة المنصة الافتراضية (%)' },
+    {
+      key: 'commission_rate_percent',
+      value: '20',
+      description: 'نسبة عمولة المنصة الافتراضية الموحدة على كل عملية شراء (%)',
+    },
+    {
+      key: 'welcome_bonus_amount',
+      value: '10000',
+      description: 'الرصيد الترحيبي الافتراضي الممنوح للحسابات الجديدة (ج.م افتراضي)',
+    },
+    {
+      key: 'welcome_bonus_enabled',
+      value: 'true',
+      description: 'تفعيل أو إيقاف منح الرصيد الترحيبي الافتراضي للحسابات الجديدة',
+    },
+    {
+      key: 'escrow_release_days',
+      value: '7',
+      description: 'عدد أيام مهلة المراجعة قبل التحرير التلقائي لأرباح مقدّم الخدمة',
+    },
     { key: 'payment_gateway_mode', value: 'SANDBOX_PENDING', description: 'وضع بوابة الدفع الحالي' },
     { key: 'allow_public_registration', value: 'true', description: 'السماح بتسجيل حسابات جديدة' },
   ]);
@@ -763,6 +791,34 @@ async function runSeed(): Promise<void> {
   await ensureEgyptianCurriculumSeeded();
   await ensureAllTeacherAssignmentSessionsSeeded();
   await ensureCenterDashboardDemoDataSeeded();
+}
+
+async function ensureWalletSettingsSeeded(): Promise<void> {
+  await db
+    .insert(platformSettings)
+    .values([
+      {
+        key: 'commission_rate_percent',
+        value: '20',
+        description: 'نسبة عمولة المنصة الافتراضية الموحدة على كل عملية شراء (%)',
+      },
+      {
+        key: 'welcome_bonus_amount',
+        value: '10000',
+        description: 'الرصيد الترحيبي الافتراضي الممنوح للحسابات الجديدة (ج.م افتراضي)',
+      },
+      {
+        key: 'welcome_bonus_enabled',
+        value: 'true',
+        description: 'تفعيل أو إيقاف منح الرصيد الترحيبي الافتراضي للحسابات الجديدة',
+      },
+      {
+        key: 'escrow_release_days',
+        value: '7',
+        description: 'عدد أيام مهلة المراجعة قبل التحرير التلقائي لأرباح مقدّم الخدمة',
+      },
+    ])
+    .onConflictDoNothing({ target: platformSettings.key });
 }
 
 async function ensureLessonSessionsSeeded(): Promise<void> {

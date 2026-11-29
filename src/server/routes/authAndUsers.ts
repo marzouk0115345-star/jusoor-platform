@@ -17,6 +17,7 @@ import {
   centers,
   centerMembers,
   notifications,
+  wallets,
 } from '../../db/schema.ts';
 import {
   hashPassword,
@@ -26,6 +27,7 @@ import {
   loadUserWithRolesById,
   type AuthRequest,
 } from '../auth.ts';
+import { grantWelcomeCreditTx } from '../services/walletService.ts';
 
 const router = Router();
 
@@ -169,7 +171,7 @@ router.post('/auth/register', async (req, res) => {
 
     const passwordHash = hashPassword(password);
 
-    const createdUserId = await db.transaction(async (tx) => {
+    const regOutcome = await db.transaction(async (tx) => {
       const [newUser] = await tx
         .insert(users)
         .values({
@@ -214,15 +216,29 @@ router.post('/auth/register', async (req, res) => {
         });
       }
 
-      return newUser.id;
+      const welcomeGrant = await grantWelcomeCreditTx(tx, {
+        userId: newUser.id,
+        grantSource: 'REGISTRATION',
+      });
+
+      return {
+        userId: newUser.id,
+        welcomeGrant,
+      };
     });
 
-    const fullUser = await loadUserWithRolesById(createdUserId);
+    const fullUser = await loadUserWithRolesById(regOutcome.userId);
     if (!fullUser) {
       return res.status(500).json({ error: 'فشل تحميل بيانات الحساب الجديد.' });
     }
     const token = signSessionToken(fullUser.id, fullUser.email);
-    res.status(201).json({ token, user: fullUser });
+    res.status(201).json({
+      token,
+      user: fullUser,
+      wallet: regOutcome.welcomeGrant.wallet,
+      welcomeCreditGranted: regOutcome.welcomeGrant.granted,
+      welcomeCreditAmount: regOutcome.welcomeGrant.amount,
+    });
   } catch (error) {
     console.error('Register error:', error);
     res.status(500).json({ error: 'حدث خطأ أثناء إنشاء الحساب.' });
@@ -392,6 +408,11 @@ router.get('/auth/me', requireAuth, async (req: AuthRequest, res) => {
       .select({ id: notifications.id })
       .from(notifications)
       .where(eq(notifications.userId, u.id));
+    const [walletRow] = await db
+      .select()
+      .from(wallets)
+      .where(eq(wallets.userId, u.id))
+      .limit(1);
 
     res.json({
       user: u,
@@ -399,6 +420,7 @@ router.get('/auth/me', requireAuth, async (req: AuthRequest, res) => {
       providerProfile: providerProfile || null,
       centerMemberships: memberships,
       unreadNotificationsCount: unreadNotifs.length,
+      wallet: walletRow || null,
     });
   } catch (error) {
     console.error('Auth me error:', error);

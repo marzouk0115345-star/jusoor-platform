@@ -1,6 +1,8 @@
 import 'dotenv/config';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import type { Server } from 'node:http';
 import {
   assertSafeTestEnvironment,
@@ -2786,10 +2788,1730 @@ test('JUSOOR end-to-end API & RBAC integration suite', async () => {
   assert.equal(delCoverRes.status, 200);
   assert.equal(delCoverRes.data.course.thumbnailUrl, null);
   assert.equal((await fetch(`${serverOrigin}${coverUrl2}`)).status, 404);
+
+  // =========================================================================
+  // 21. TASKS MARKETPLACE MULTI-FILE ATTACHMENTS, ACCESS CONTROL & EDITING
+  // =========================================================================
+  const secondStudentEmail = `qa.student2.${suffix}@jusoor.test`;
+  const regStudent2 = await api('/auth/register', {
+    method: 'POST',
+    body: {
+      email: secondStudentEmail,
+      password,
+      fullName: 'طالب آخر غير مالك',
+      primaryRole: 'STUDENT',
+      stageId: firstStageId,
+    },
+  });
+  assert.equal(regStudent2.status, 201);
+  const otherStudentToken: string = regStudent2.data.token;
+
+  const taskForAttachRes = await api('/tasks', {
+    method: 'POST',
+    token: studentToken,
+    body: {
+      title: `مهمة بمرفقات متعددة ${suffix}`,
+      description: 'أحتاج شرحاً مفصلاً لمسائل التفاضل والتكامل بناءً على الملفات المرفقة.',
+      categoryId: firstCategoryId,
+      fieldId: firstFieldId,
+      stageId: firstStageId,
+      requiredSkills: 'الرياضيات، التحليل',
+      budget: 65,
+      expectedDuration: '3 ساعات',
+      preferredMethod: 'ONLINE',
+      deadline: futureIsoDate(18),
+    },
+  });
+  assert.equal(taskForAttachRes.status, 201);
+  const attTaskId: number = taskForAttachRes.data.task.id;
+
+  const uploadTaskAttachmentRaw = async (
+    tId: number,
+    token: string,
+    mime: string,
+    fileName: string,
+    bytes: Uint8Array
+  ) => {
+    const res = await fetch(`${BASE}/tasks/${tId}/attachments`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': mime,
+        'X-File-Name': encodeURIComponent(fileName),
+      },
+      body: Buffer.from(bytes),
+    });
+    const data = await res.json().catch(() => ({}));
+    return { status: res.status, data };
+  };
+
+  // Reject executable / spoofed / unsupported files
+  const badExeUpload = await uploadTaskAttachmentRaw(
+    attTaskId,
+    studentToken,
+    'application/x-msdownload',
+    'virus.exe',
+    new Uint8Array([0x4d, 0x5a, 0x90, 0x00])
+  );
+  assert.equal(badExeUpload.status, 400);
+
+  const spoofedPdfUpload = await uploadTaskAttachmentRaw(
+    attTaskId,
+    studentToken,
+    'application/pdf',
+    'fake-lesson.pdf',
+    new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x01, 0x02])
+  );
+  assert.equal(spoofedPdfUpload.status, 400);
+
+  // Reject non-owner trying to upload attachment
+  const nonOwnerUpload = await uploadTaskAttachmentRaw(
+    attTaskId,
+    teacherToken,
+    'text/plain',
+    'unauthorized.txt',
+    new TextEncoder().encode('اختبار غير مصرح')
+  );
+  assert.equal(nonOwnerUpload.status, 403);
+
+  // Upload multiple valid attachments as task owner (PDF + PNG + TXT + DOCX)
+  const validPdfBytes = new TextEncoder().encode('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF');
+  const validTxtBytes = new TextEncoder().encode('ملخص الدرس الأول: قوانين النهايات والاشتقاق');
+  const validDocxBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x06, 0x00, 0x08, 0x00]);
+
+  const upPdf = await uploadTaskAttachmentRaw(
+    attTaskId,
+    studentToken,
+    'application/pdf',
+    'ملخص-التفاضل.pdf',
+    validPdfBytes
+  );
+  assert.equal(upPdf.status, 201);
+  assert.equal(upPdf.data.attachment.fileName, 'ملخص-التفاضل.pdf');
+  assert.equal(upPdf.data.attachment.fileExtension, 'pdf');
+  assert.equal(upPdf.data.attachment.isPreviewable, true);
+  assert.equal(upPdf.data.attachment.storageKey, undefined);
+
+  const upPng = await uploadTaskAttachmentRaw(
+    attTaskId,
+    studentToken,
+    'image/png',
+    'رسم-بياني.png',
+    validPngBytes
+  );
+  assert.equal(upPng.status, 201);
+  assert.equal(upPng.data.attachment.isPreviewable, true);
+
+  const upTxt = await uploadTaskAttachmentRaw(
+    attTaskId,
+    studentToken,
+    'text/plain',
+    'ملاحظات-الطالب.txt',
+    validTxtBytes
+  );
+  assert.equal(upTxt.status, 201);
+
+  const upDocx = await uploadTaskAttachmentRaw(
+    attTaskId,
+    studentToken,
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'تمارين-واجب.docx',
+    validDocxBytes
+  );
+  assert.equal(upDocx.status, 201);
+  assert.equal(upDocx.data.attachment.isPreviewable, false);
+
+  const pdfAttId: number = upPdf.data.attachment.id;
+  const txtAttId: number = upTxt.data.attachment.id;
+  const pdfDownloadPath: string = upPdf.data.attachment.downloadUrl;
+
+  // Verify attachmentsCount in GET /tasks & persistence in GET /tasks/:id
+  const listAfterAtt = await api('/tasks');
+  assert.equal(listAfterAtt.status, 200);
+  const listedTask = listAfterAtt.data.tasks.find((t: { id: number }) => t.id === attTaskId);
+  assert.ok(listedTask);
+  assert.equal(listedTask.attachmentsCount, 4);
+
+  // Unauthenticated visitor sees attachmentsCount but no attachments URLs & cannot download (401)
+  const unauthTaskDetail = await api(`/tasks/${attTaskId}`);
+  assert.equal(unauthTaskDetail.status, 200);
+  assert.equal(unauthTaskDetail.data.canAccessAttachments, false);
+  assert.equal(unauthTaskDetail.data.attachments.length, 0);
+  assert.equal(unauthTaskDetail.data.attachmentsCount, 4);
+
+  const unauthDownload = await fetch(`${serverOrigin}${pdfDownloadPath}`);
+  assert.equal(unauthDownload.status, 401);
+
+  // Unrelated student cannot view or download another student's task attachments (403)
+  const otherStudentDetail = await api(`/tasks/${attTaskId}`, { token: otherStudentToken });
+  assert.equal(otherStudentDetail.status, 200);
+  assert.equal(otherStudentDetail.data.canAccessAttachments, false);
+  assert.equal(otherStudentDetail.data.attachments.length, 0);
+
+  const otherStudentDownload = await fetch(`${serverOrigin}${pdfDownloadPath}`, {
+    headers: { Authorization: `Bearer ${otherStudentToken}` },
+  });
+  assert.equal(otherStudentDownload.status, 403);
+
+  // Teacher / Mentor / Expert can inspect, preview & download attachments BEFORE submitting an offer
+  const teacherDetailBeforeOffer = await api(`/tasks/${attTaskId}`, { token: teacherToken });
+  assert.equal(teacherDetailBeforeOffer.status, 200);
+  assert.equal(teacherDetailBeforeOffer.data.canAccessAttachments, true);
+  assert.equal(teacherDetailBeforeOffer.data.canManageAttachments, false);
+  assert.equal(teacherDetailBeforeOffer.data.attachments.length, 4);
+
+  const expertDownloadRes = await fetch(`${serverOrigin}${pdfDownloadPath}`, {
+    headers: { Authorization: `Bearer ${expertToken}` },
+  });
+  assert.equal(expertDownloadRes.status, 200);
+  assert.equal(expertDownloadRes.headers.get('x-content-type-options'), 'nosniff');
+  assert.ok(expertDownloadRes.headers.get('content-disposition')?.includes('attachment'));
+  const downloadedPdfBytes = new Uint8Array(await expertDownloadRes.arrayBuffer());
+  assert.deepEqual(downloadedPdfBytes, validPdfBytes);
+
+  const teacherPreviewRes = await fetch(`${serverOrigin}${pdfDownloadPath}?mode=preview`, {
+    headers: { Authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherPreviewRes.status, 200);
+  assert.ok(teacherPreviewRes.headers.get('content-disposition')?.includes('inline'));
+
+  // Direct static /uploads/tasks/* must NEVER be exposed (404)
+  const staticTasksProbe = await fetch(`${serverOrigin}/uploads/tasks/task-${attTaskId}-probe.pdf`);
+  assert.equal(staticTasksProbe.status, 404);
+
+  // Publisher edits task metadata & deletes one attachment
+  const nonOwnerEdit = await api(`/tasks/${attTaskId}`, {
+    method: 'PATCH',
+    token: teacherToken,
+    body: { title: 'تعديل غير مصرح به' },
+  });
+  assert.equal(nonOwnerEdit.status, 403);
+
+  const ownerEdit = await api(`/tasks/${attTaskId}`, {
+    method: 'PATCH',
+    token: studentToken,
+    body: {
+      title: `مهمة بمرفقات محدّثة ${suffix}`,
+      budget: 75,
+    },
+  });
+  assert.equal(ownerEdit.status, 200);
+  assert.equal(ownerEdit.data.task.title, `مهمة بمرفقات محدّثة ${suffix}`);
+
+  const nonOwnerDeleteAtt = await api(`/tasks/${attTaskId}/attachments/${txtAttId}`, {
+    method: 'DELETE',
+    token: teacherToken,
+  });
+  assert.equal(nonOwnerDeleteAtt.status, 403);
+
+  const ownerDeleteAtt = await api(`/tasks/${attTaskId}/attachments/${txtAttId}`, {
+    method: 'DELETE',
+    token: studentToken,
+  });
+  assert.equal(ownerDeleteAtt.status, 200);
+
+  const afterDelDetail = await api(`/tasks/${attTaskId}`, { token: studentToken });
+  assert.equal(afterDelDetail.data.attachments.length, 3);
+  assert.equal(afterDelDetail.data.canManageAttachments, true);
+
+  const deletedDownloadCheck = await fetch(
+    `${serverOrigin}/api/tasks/${attTaskId}/attachments/${txtAttId}/download`,
+    { headers: { Authorization: `Bearer ${studentToken}` } }
+  );
+  assert.equal(deletedDownloadCheck.status, 404);
+
+  // Teacher submits offer & owner accepts -> non-participant (mentorToken) can no longer download private assigned task attachments (403)
+  const offerOnAttTask = await api(`/tasks/${attTaskId}/offers`, {
+    method: 'POST',
+    token: teacherToken,
+    body: {
+      proposal: 'راجعت الملفات المرفقة وسأشرح لك كل مسألة بالتفصيل.',
+      proposedPrice: 70,
+      expectedDuration: '3 ساعات',
+      deliveryMethod: 'ONLINE',
+    },
+  });
+  assert.equal(offerOnAttTask.status, 201);
+
+  const acceptOfferAttTask = await api(
+    `/tasks/${attTaskId}/accept-offer/${offerOnAttTask.data.offer.id}`,
+    {
+      method: 'POST',
+      token: studentToken,
+    }
+  );
+  assert.equal(acceptOfferAttTask.status, 200);
+
+  const acceptedTeacherDownload = await fetch(`${serverOrigin}${pdfDownloadPath}`, {
+    headers: { Authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(acceptedTeacherDownload.status, 200);
+
+  const outsiderProviderDownload = await fetch(`${serverOrigin}${pdfDownloadPath}`, {
+    headers: { Authorization: `Bearer ${mentorToken}` },
+  });
+  assert.equal(outsiderProviderDownload.status, 403);
+
+  // Transition task to COMPLETED and verify attachments become immutable (409 Conflict)
+  const startAttTask = await api(`/tasks/${attTaskId}/status`, {
+    method: 'POST',
+    token: teacherToken,
+    body: { toStatus: 'IN_PROGRESS' },
+  });
+  assert.equal(startAttTask.status, 200);
+
+  const deliverAttTask = await api(`/tasks/${attTaskId}/status`, {
+    method: 'POST',
+    token: teacherToken,
+    body: { toStatus: 'DELIVERED', deliverableSummary: 'تم تسليم شرح الملفات المرفقة.' },
+  });
+  assert.equal(deliverAttTask.status, 200);
+
+  const completeAttTask = await api(`/tasks/${attTaskId}/status`, {
+    method: 'POST',
+    token: studentToken,
+    body: { toStatus: 'COMPLETED' },
+  });
+  assert.equal(completeAttTask.status, 200);
+
+  const uploadOnCompleted = await uploadTaskAttachmentRaw(
+    attTaskId,
+    studentToken,
+    'text/plain',
+    'after-complete.txt',
+    new TextEncoder().encode('لا يجب قبوله بعد الإكمال')
+  );
+  assert.equal(uploadOnCompleted.status, 409);
+
+  const deleteOnCompleted = await api(`/tasks/${attTaskId}/attachments/${pdfAttId}`, {
+    method: 'DELETE',
+    token: studentToken,
+  });
+  assert.equal(deleteOnCompleted.status, 409);
+
+  // Clean up integration test attachment files from uploads/tasks on disk
+  const tasksUploadsDir = path.resolve(process.cwd(), 'uploads', 'tasks');
+  const dirEntries = await fs.readdir(tasksUploadsDir).catch(() => [] as string[]);
+  await Promise.all(
+    dirEntries
+      .filter((name) => name.startsWith(`task-${attTaskId}-`))
+      .map((name) => fs.rm(path.join(tasksUploadsDir, name), { force: true }))
+  );
+
+  // =========================================================================
+  // 22. TASK CONVERSATION BUTTON DEDUPLICATION, REUSE & RBAC
+  // =========================================================================
+  const convTaskRes = await api('/tasks', {
+    method: 'POST',
+    token: studentToken,
+    body: {
+      title: `مهمة محادثة ومرفقات ${suffix}`,
+      description: 'مهمة اختبارية للتحقق من زر المحادثة ومرفقات الدردشة والإشعارات.',
+      categoryId: firstCategoryId,
+      fieldId: firstFieldId,
+      stageId: firstStageId,
+      requiredSkills: 'الفيزياء، التحليل',
+      budget: 90,
+      expectedDuration: 'ساعتان',
+      preferredMethod: 'ONLINE',
+      deadline: futureIsoDate(15),
+    },
+  });
+  assert.equal(convTaskRes.status, 201);
+  const convTaskId: number = convTaskRes.data.task.id;
+
+  // Unrelated student cannot open task conversation (403)
+  const outsiderTaskConv = await api(`/tasks/${convTaskId}/conversation`, {
+    method: 'POST',
+    token: otherStudentToken,
+    body: {},
+  });
+  assert.equal(outsiderTaskConv.status, 403);
+
+  // Teacher opens conversation from open task -> creates once, reuses thereafter
+  const openConv1 = await api(`/tasks/${convTaskId}/conversation`, {
+    method: 'POST',
+    token: teacherToken,
+    body: {},
+  });
+  assert.equal(openConv1.status, 201);
+  assert.equal(openConv1.data.reused, false);
+  const taskConvId: number = openConv1.data.conversation.id;
+  assert.equal(openConv1.data.conversation.taskId, convTaskId);
+
+  const openConv2 = await api(`/tasks/${convTaskId}/conversation`, {
+    method: 'POST',
+    token: teacherToken,
+    body: {},
+  });
+  assert.equal(openConv2.status, 200);
+  assert.equal(openConv2.data.reused, true);
+  assert.equal(openConv2.data.conversation.id, taskConvId);
+
+  // Teacher submits an offer -> TASK_OFFER notification created for student
+  const convTaskOfferRes = await api(`/tasks/${convTaskId}/offers`, {
+    method: 'POST',
+    token: teacherToken,
+    body: {
+      proposal: 'سأشرح لك خطوات المسائل مع ملفات التلخيص في المحادثة.',
+      proposedPrice: 80,
+      expectedDuration: 'ساعتان',
+      deliveryMethod: 'ONLINE',
+    },
+  });
+  assert.equal(convTaskOfferRes.status, 201);
+  const convOfferId: number = convTaskOfferRes.data.offer.id;
+
+  // Student opens conversation targeting that teacher -> reuses the SAME conversation
+  const teacherMe = await api('/auth/me', { token: teacherToken });
+  const teacherUserId: number = teacherMe.data.user.id;
+  const mentorMe = await api('/auth/me', { token: mentorToken });
+  const mentorUserId: number = mentorMe.data.user.id;
+
+  const ownerWrongTeacherConv = await api(`/tasks/${convTaskId}/conversation`, {
+    method: 'POST',
+    token: studentToken,
+    body: { teacherUserId: mentorUserId },
+  });
+  assert.equal(ownerWrongTeacherConv.status, 403);
+
+  const ownerReuseConv = await api(`/tasks/${convTaskId}/conversation`, {
+    method: 'POST',
+    token: studentToken,
+    body: { teacherUserId },
+  });
+  assert.equal(ownerReuseConv.status, 200);
+  assert.equal(ownerReuseConv.data.reused, true);
+  assert.equal(ownerReuseConv.data.conversation.id, taskConvId);
+
+  // Task detail exposes conversationId to participant and null to outsider
+  const studentConvTaskDetail = await api(`/tasks/${convTaskId}`, { token: studentToken });
+  assert.equal(studentConvTaskDetail.data.conversationId, taskConvId);
+  const outsiderConvTaskDetail = await api(`/tasks/${convTaskId}`, { token: otherStudentToken });
+  assert.equal(outsiderConvTaskDetail.data.conversationId, null);
+
+  // Accepting offer reuses existing task conversation without duplicating it
+  const acceptConvTaskOffer = await api(
+    `/tasks/${convTaskId}/accept-offer/${convOfferId}`,
+    {
+      method: 'POST',
+      token: studentToken,
+    }
+  );
+  assert.equal(acceptConvTaskOffer.status, 200);
+
+  const studentConvsAfterAccept = await api('/conversations', { token: studentToken });
+  assert.equal(
+    studentConvsAfterAccept.data.conversations.filter(
+      (c: { taskId: number | null }) => c.taskId === convTaskId
+    ).length,
+    1
+  );
+
+  // =========================================================================
+  // 23. RICH MESSAGING ATTACHMENTS (FILE / IMAGE / VIDEO), LINKS & RBAC
+  // =========================================================================
+  const uploadMsgAttachmentRaw = async (
+    cId: number,
+    mId: number,
+    token: string,
+    mime: string,
+    fileName: string,
+    bytes: Uint8Array
+  ) => {
+    const res = await fetch(`${BASE}/conversations/${cId}/messages/${mId}/attachments`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': mime,
+        'X-File-Name': encodeURIComponent(fileName),
+      },
+      body: Buffer.from(bytes),
+    });
+    const data = await res.json().catch(() => ({}));
+    return { status: res.status, data };
+  };
+
+  // Send text + safe URL + dangerous URL scheme
+  const linkMsgRes = await api(`/conversations/${taskConvId}/messages`, {
+    method: 'POST',
+    token: studentToken,
+    body: {
+      body: 'راجع https://example.com/physics-notes وتجاهل javascript:alert(1)',
+      hasAttachments: false,
+    },
+  });
+  assert.equal(linkMsgRes.status, 201);
+
+  // Empty body without hasAttachments -> 400
+  const emptyBodyReject = await api(`/conversations/${taskConvId}/messages`, {
+    method: 'POST',
+    token: studentToken,
+    body: { body: '   ', hasAttachments: false },
+  });
+  assert.equal(emptyBodyReject.status, 400);
+
+  // Attachment-only message creation + PDF, PNG, WebM, and MP4 uploads
+  const attMsgRes = await api(`/conversations/${taskConvId}/messages`, {
+    method: 'POST',
+    token: teacherToken,
+    body: { body: '', hasAttachments: true },
+  });
+  assert.equal(attMsgRes.status, 201);
+  const attMsgId: number = attMsgRes.data.message.id;
+
+  const msgPdfUp = await uploadMsgAttachmentRaw(
+    taskConvId,
+    attMsgId,
+    teacherToken,
+    'application/pdf',
+    'حلول-المسائل.pdf',
+    validPdfBytes
+  );
+  assert.equal(msgPdfUp.status, 201);
+  assert.equal(msgPdfUp.data.attachment.attachmentKind, 'FILE');
+
+  const msgPngUp = await uploadMsgAttachmentRaw(
+    taskConvId,
+    attMsgId,
+    teacherToken,
+    'image/png',
+    'توضيح-المسألة.png',
+    validPngBytes
+  );
+  assert.equal(msgPngUp.status, 201);
+  assert.equal(msgPngUp.data.attachment.attachmentKind, 'IMAGE');
+
+  const validWebmBytes = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81]);
+  const msgWebmUp = await uploadMsgAttachmentRaw(
+    taskConvId,
+    attMsgId,
+    teacherToken,
+    'video/webm',
+    'شرح-فيديو.webm',
+    validWebmBytes
+  );
+  assert.equal(msgWebmUp.status, 201);
+  assert.equal(msgWebmUp.data.attachment.attachmentKind, 'VIDEO');
+
+  const validMp4Bytes = new Uint8Array([
+    0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d,
+    0x00, 0x00, 0x02, 0x00, 0x69, 0x73, 0x6f, 0x6d,
+  ]);
+  const msgMp4Up = await uploadMsgAttachmentRaw(
+    taskConvId,
+    attMsgId,
+    teacherToken,
+    'video/mp4',
+    'تطبيق-عملي.mp4',
+    validMp4Bytes
+  );
+  assert.equal(msgMp4Up.status, 201);
+  assert.equal(msgMp4Up.data.attachment.attachmentKind, 'VIDEO');
+
+  // Spoofed executable & oversized image rejections
+  const spoofedVideo = await uploadMsgAttachmentRaw(
+    taskConvId,
+    attMsgId,
+    teacherToken,
+    'video/mp4',
+    'malicious.mp4',
+    new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x00, 0x00, 0x00, 0x00])
+  );
+  assert.equal(spoofedVideo.status, 400);
+
+  const oversizedImg = new Uint8Array(10 * 1024 * 1024 + 32);
+  oversizedImg.set(validPngBytes.slice(0, 8), 0);
+  const bigPngReject = await uploadMsgAttachmentRaw(
+    taskConvId,
+    attMsgId,
+    teacherToken,
+    'image/png',
+    'too-big.png',
+    oversizedImg
+  );
+  assert.equal(bigPngReject.status, 413);
+
+  // Non-member cannot upload or download attachments (403); unauth -> 401
+  const outsiderMsgUpload = await uploadMsgAttachmentRaw(
+    taskConvId,
+    attMsgId,
+    otherStudentToken,
+    'image/png',
+    'hack.png',
+    validPngBytes
+  );
+  assert.equal(outsiderMsgUpload.status, 403);
+
+  const msgPngDownloadPath: string = msgPngUp.data.attachment.downloadUrl;
+  assert.equal((await fetch(`${serverOrigin}${msgPngDownloadPath}`)).status, 401);
+  assert.equal(
+    (
+      await fetch(`${serverOrigin}${msgPngDownloadPath}`, {
+        headers: { Authorization: `Bearer ${otherStudentToken}` },
+      })
+    ).status,
+    403
+  );
+
+  // Member downloads & previews attachment cleanly
+  const memberImgPreview = await fetch(`${serverOrigin}${msgPngDownloadPath}?mode=preview`, {
+    headers: { Authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(memberImgPreview.status, 200);
+  assert.ok(memberImgPreview.headers.get('content-disposition')?.includes('inline'));
+  assert.deepEqual(Buffer.from(await memberImgPreview.arrayBuffer()), Buffer.from(validPngBytes));
+
+  // Empty message rollback works for failed attachment-only messages, blocked for non-empty (409)
+  const rollbackMsgRes = await api(`/conversations/${taskConvId}/messages`, {
+    method: 'POST',
+    token: teacherToken,
+    body: { body: '', hasAttachments: true },
+  });
+  assert.equal(rollbackMsgRes.status, 201);
+  const delEmptyRes = await api(
+    `/conversations/${taskConvId}/messages/${rollbackMsgRes.data.message.id}`,
+    { method: 'DELETE', token: teacherToken }
+  );
+  assert.equal(delEmptyRes.status, 200);
+
+  const delWithAttsReject = await api(`/conversations/${taskConvId}/messages/${attMsgId}`, {
+    method: 'DELETE',
+    token: teacherToken,
+  });
+  assert.equal(delWithAttsReject.status, 409);
+
+  // Unread count reflects unread message until recipient fetches thread
+  const convListUnread = await api('/conversations', { token: studentToken });
+  const targetConvSummary = convListUnread.data.conversations.find(
+    (c: { id: number }) => c.id === taskConvId
+  );
+  assert.ok(targetConvSummary);
+  assert.ok(targetConvSummary.unreadCount >= 1);
+
+  const threadAfterRead = await api(`/conversations/${taskConvId}/messages`, {
+    token: studentToken,
+  });
+  assert.equal(threadAfterRead.status, 200);
+  const attMsgInThread = threadAfterRead.data.messages.find(
+    (m: { id: number }) => m.id === attMsgId
+  );
+  assert.equal(attMsgInThread.attachments.length, 4);
+
+  const convListRead = await api('/conversations', { token: studentToken });
+  const targetConvAfterRead = convListRead.data.conversations.find(
+    (c: { id: number }) => c.id === taskConvId
+  );
+  assert.equal(targetConvAfterRead.unreadCount, 0);
+
+  // =========================================================================
+  // 24. BOOKING CONVERSATION & CENTRALIZED NOTIFICATION RESOLUTION
+  // =========================================================================
+  // Create slot + booking -> verifies BOOKING notification + booking conversation dedupe
+  const slotCreate = await api('/availability', {
+    method: 'POST',
+    token: teacherToken,
+    body: {
+      dayOfWeek: 'الخميس',
+      slotDate: futureIsoDate(21),
+      startTime: '19:00',
+      endTime: '20:00',
+      serviceType: 'PRIVATE_LESSON',
+    },
+  });
+  assert.equal(slotCreate.status, 201);
+
+  const bookingCreate = await api('/bookings', {
+    method: 'POST',
+    token: studentToken,
+    body: {
+      availabilityId: slotCreate.data.slot.id,
+      topic: `مراجعة فيزياء حديثة ${suffix}`,
+      notes: 'يرجى التركيز على الظاهرة الكهروضوئية',
+    },
+  });
+  assert.equal(bookingCreate.status, 201);
+  const createdBookingId: number = bookingCreate.data.booking.id;
+
+  const bkgConv1 = await api(`/bookings/${createdBookingId}/conversation`, {
+    method: 'POST',
+    token: studentToken,
+    body: {},
+  });
+  assert.equal(bkgConv1.status, 201);
+  const bkgConv2 = await api(`/bookings/${createdBookingId}/conversation`, {
+    method: 'POST',
+    token: teacherToken,
+    body: {},
+  });
+  assert.equal(bkgConv2.status, 200);
+  assert.equal(bkgConv2.data.reused, true);
+  assert.equal(bkgConv2.data.conversation.id, bkgConv1.data.conversation.id);
+
+  const outsiderBkgConv = await api(`/bookings/${createdBookingId}/conversation`, {
+    method: 'POST',
+    token: otherStudentToken,
+    body: {},
+  });
+  assert.equal(outsiderBkgConv.status, 403);
+
+  // Enroll student in teacherCourseRes & add a lesson -> verifies COURSE + LESSON notifications
+  const courseIdForNotif: number = teacherCourseRes.data.course.id;
+  const enrollForNotif = await api(`/courses/${courseIdForNotif}/enroll`, {
+    method: 'POST',
+    token: studentToken,
+  });
+  assert.equal(enrollForNotif.status, 201);
+
+  const newLessonRes = await api(`/courses/${courseIdForNotif}/lessons`, {
+    method: 'POST',
+    token: teacherToken,
+    body: {
+      title: `درس إشعار جديد ${suffix}`,
+      content: 'محتوى الدرس المضاف لاختبار الانتقال المباشر من الإشعار.',
+      durationMinutes: 25,
+      isFreePreview: false,
+    },
+  });
+  assert.equal(newLessonRes.status, 201);
+  const newLessonId: number = newLessonRes.data.lesson.id;
+
+  // Verify student notifications resolve to exact deep-link targets and markRead=true works
+  const studentNotifsRes = await api('/notifications', { token: studentToken });
+  assert.equal(studentNotifsRes.status, 200);
+  const sNotifs: Array<{
+    id: number;
+    type: string;
+    targetUrl: string;
+    taskId: number | null;
+    courseId: number | null;
+    lessonId: number | null;
+    conversationId: number | null;
+    isRead: boolean;
+  }> = studentNotifsRes.data.notifications;
+
+  const offerNotif = sNotifs.find(
+    (n) => n.type === 'TASK_OFFER' && n.taskId === convTaskId
+  );
+  assert.ok(offerNotif);
+  assert.equal(offerNotif.targetUrl, `/tasks/${convTaskId}?focus=offers&offerId=${convOfferId}`);
+
+  const lessonNotif = sNotifs.find(
+    (n) => n.type === 'LESSON' && n.courseId === courseIdForNotif
+  );
+  assert.ok(lessonNotif);
+  assert.equal(lessonNotif.targetUrl, `/courses/${courseIdForNotif}?lessonId=${newLessonId}`);
+
+  // Non-owner cannot resolve another user's notification (403)
+  const forbiddenResolve = await api(`/notifications/${lessonNotif.id}/resolve?markRead=true`, {
+    token: otherStudentToken,
+  });
+  assert.equal(forbiddenResolve.status, 403);
+
+  // Owner resolves unread notification with markRead=true -> marks read & returns exact targetUrl
+  const resolvedLesson = await api(`/notifications/${lessonNotif.id}/resolve?markRead=true`, {
+    token: studentToken,
+  });
+  assert.equal(resolvedLesson.status, 200);
+  assert.equal(resolvedLesson.data.notification.isRead, true);
+  assert.equal(resolvedLesson.data.notification.available, true);
+  assert.equal(
+    resolvedLesson.data.notification.targetUrl,
+    `/courses/${courseIdForNotif}?lessonId=${newLessonId}`
+  );
+
+  // Verify teacher's BOOKING & MESSAGE notifications resolve accurately
+  const teacherNotifsRes = await api('/notifications', { token: teacherToken });
+  assert.equal(teacherNotifsRes.status, 200);
+  const tNotifs: Array<{
+    id: number;
+    type: string;
+    targetUrl: string;
+    bookingId: number | null;
+    conversationId: number | null;
+  }> = teacherNotifsRes.data.notifications;
+
+  const bkgNotif = tNotifs.find(
+    (n) => n.type === 'BOOKING' && n.bookingId === createdBookingId
+  );
+  assert.ok(bkgNotif);
+  assert.equal(bkgNotif.targetUrl, `/providers?focus=bookings&bookingId=${createdBookingId}`);
+
+  const msgNotif = tNotifs.find(
+    (n) => n.type === 'MESSAGE' && n.conversationId === taskConvId
+  );
+  assert.ok(msgNotif);
+  assert.equal(msgNotif.targetUrl, `/messages/${taskConvId}`);
+
+  // Missing-entity notification safely returns available=false + Arabic fallback reason
+  const { db: testDb } = await import('../db/index.ts');
+  const { notifications: notifTable } = await import('../db/schema.ts');
+  const studentMe = await api('/auth/me', { token: studentToken });
+  const [staleNotif] = await testDb
+    .insert(notifTable)
+    .values({
+      userId: studentMe.data.user.id,
+      type: 'TASK_OFFER',
+      title: 'إشعار مهمة محذوفة',
+      body: 'اختبار مسار التراجع لمهمة غير موجودة',
+      linkUrl: '/tasks/9999999?focus=offers',
+      relatedEntityType: 'TASK',
+      relatedEntityId: 9999999,
+    })
+    .returning();
+
+  const resolvedStale = await api(`/notifications/${staleNotif.id}/resolve?markRead=true`, {
+    token: studentToken,
+  });
+  assert.equal(resolvedStale.status, 200);
+  assert.equal(resolvedStale.data.notification.available, false);
+  assert.equal(resolvedStale.data.notification.fallbackUrl, '/tasks');
+  assert.ok(resolvedStale.data.notification.unavailableReason);
+
+  // Read-all clears remaining unread badge count
+  const readAllRes = await api('/notifications/read-all', {
+    method: 'POST',
+    token: studentToken,
+    body: {},
+  });
+  assert.equal(readAllRes.status, 200);
+  const notifsAfterReadAll = await api('/notifications', { token: studentToken });
+  assert.equal(notifsAfterReadAll.data.unreadCount, 0);
+
+  // Clean up integration test message attachment files from uploads/messages on disk
+  const messagesUploadsDir = path.resolve(process.cwd(), 'uploads', 'messages');
+  const msgDirEntries = await fs.readdir(messagesUploadsDir).catch(() => [] as string[]);
+  await Promise.all(
+    msgDirEntries
+      .filter((name) => name.startsWith(`msg-${taskConvId}-`))
+      .map((name) => fs.rm(path.join(messagesUploadsDir, name), { force: true }))
+  );
 });
 
+test('Virtual Wallet, Double-Entry Ledger, Escrow, Concurrency & Disputes suite', async () => {
+  const suffix = `${Date.now()}_w`;
+  const password = 'JusoorWalletTest123!';
 
+  const taxonomy = await api('/taxonomy');
+  assert.equal(taxonomy.status, 200);
+  const firstFieldId: number = taxonomy.data.fields[0].id;
+  const firstStageId: number = taxonomy.data.stages[0].id;
+  const firstSubjectId: number = taxonomy.data.subjects[0].id;
+  const firstCategoryId: number = taxonomy.data.taskCategories[0].id;
 
+  const { db: testDb } = await import('../db/index.ts');
+  const {
+    earnings: earningsTable,
+    financialAuditLogs: auditLogsTable,
+    payments: paymentsTable,
+    providerProfiles: providerProfilesTable,
+    roles: rolesTable,
+    userRoles: userRolesTable,
+    users: usersTable,
+    walletLedgerEntries: ledgerEntriesTable,
+    wallets: walletsTable,
+    welcomeCreditGrants: grantsTable,
+  } = await import('../db/schema.ts');
+  const { and, eq, sql } = await import('drizzle-orm');
+  const { grantWelcomeCreditTx } = await import('./services/walletService.ts');
+  const { verifyLedgerEntriesBalanced } = await import('../lib/walletDomain.ts');
 
+  // Helper to verify every ledger transaction involving a set of users is strictly double-entry balanced
+  async function assertBalancedTransaction(transactionId: number) {
+    const entries = await testDb
+      .select()
+      .from(ledgerEntriesTable)
+      .where(eq(ledgerEntriesTable.transactionId, transactionId));
+    assert.ok(entries.length >= 2, `Transaction ${transactionId} should have >=2 ledger entries`);
+    assert.equal(
+      verifyLedgerEntriesBalanced(
+        entries.map((e) => ({
+          entrySide: e.entrySide as 'DEBIT' | 'CREDIT',
+          amount: e.amount,
+        }))
+      ),
+      true,
+      `Transaction ${transactionId} ledger debits and credits must balance`
+    );
+  }
 
+  // Get admin token
+  const demoAccounts = await api('/auth/demo-accounts');
+  const adminDemo = demoAccounts.data.demoAccounts.find((a: { roles: string[] }) =>
+    a.roles.includes('ADMIN')
+  );
+  assert.ok(adminDemo);
+  const adminLogin = await api('/auth/demo-login', {
+    method: 'POST',
+    body: { email: adminDemo.email },
+  });
+  assert.equal(adminLogin.status, 200);
+  const adminToken: string = adminLogin.data.token;
 
+  // 1. Register fresh student & teacher -> strictly 10,000.00 virtual EGP welcome credit each
+  const regBuyer = await api('/auth/register', {
+    method: 'POST',
+    body: {
+      email: `qa.wallet.buyer.${suffix}@jusoor.test`,
+      password,
+      fullName: 'مشتري محفظة اختباري',
+      primaryRole: 'STUDENT',
+      stageId: firstStageId,
+    },
+  });
+  assert.equal(regBuyer.status, 201);
+  const buyerId: number = regBuyer.data.user.id;
+  const buyerToken: string = regBuyer.data.token;
+
+  const regProvider = await api('/auth/register', {
+    method: 'POST',
+    body: {
+      email: `qa.wallet.provider.${suffix}@jusoor.test`,
+      password,
+      fullName: 'معلّم محفظة اختباري',
+      primaryRole: 'TEACHER',
+      headline: 'مدرّس اختبار المعاملات الافتراضية',
+    },
+  });
+  assert.equal(regProvider.status, 201);
+  const providerId: number = regProvider.data.user.id;
+  const providerToken: string = regProvider.data.token;
+
+  // Set provider hourlyRate = 250.00 for booking tests
+  await testDb
+    .update(providerProfilesTable)
+    .set({ hourlyRate: '250.00' })
+    .where(eq(providerProfilesTable.userId, providerId));
+
+  const buyerWalletRes = await api('/wallet', { token: buyerToken });
+  assert.equal(buyerWalletRes.status, 200);
+  assert.equal(buyerWalletRes.data.currency, 'EGP');
+  assert.ok(buyerWalletRes.data.disclaimer.includes('هذا رصيد افتراضي تجريبي داخل منصة جسور'));
+  assert.equal(buyerWalletRes.data.wallet.availableBalance, '10000.00');
+  assert.equal(buyerWalletRes.data.wallet.totalWelcomeCredits, '10000.00');
+  assert.equal(buyerWalletRes.data.welcomeGrant?.amount, '10000.00');
+  assert.equal(buyerWalletRes.data.transactions.length, 1);
+  assert.equal(buyerWalletRes.data.transactions[0].transactionType, 'WELCOME_CREDIT');
+  await assertBalancedTransaction(buyerWalletRes.data.transactions[0].id);
+
+  // 2. Concurrent/duplicate welcome credit protection
+  await Promise.all([
+    testDb.transaction((tx) => grantWelcomeCreditTx(tx, { userId: buyerId, grantSource: 'REGISTRATION' })),
+    testDb.transaction((tx) => grantWelcomeCreditTx(tx, { userId: buyerId, grantSource: 'ADMIN_BACKFILL' })),
+  ]);
+  const buyerGrants = await testDb
+    .select()
+    .from(grantsTable)
+    .where(eq(grantsTable.userId, buyerId));
+  assert.equal(buyerGrants.length, 1);
+  const buyerWalletAfterDup = await api('/wallet', { token: buyerToken });
+  assert.equal(buyerWalletAfterDup.data.wallet.availableBalance, '10000.00');
+
+  // 3. Historical / existing user without grant has 0.00 auto-credit + Admin backfill preview & execute
+  const [studentRoleRow] = await testDb
+    .select()
+    .from(rolesTable)
+    .where(eq(rolesTable.code, 'STUDENT'))
+    .limit(1);
+  const [legacyUser] = await testDb
+    .insert(usersTable)
+    .values({
+      email: `qa.legacy.user.${suffix}@jusoor.test`,
+      passwordHash: 'not-used-in-test',
+      fullName: 'حساب تاريخي قديم',
+      accountStatus: 'ACTIVE',
+      isDemo: false,
+    })
+    .returning();
+  await testDb.insert(userRolesTable).values({ userId: legacyUser.id, roleId: studentRoleRow.id });
+
+  const backfillPreview1 = await api('/admin/wallet/welcome-backfill/preview', { token: adminToken });
+  assert.equal(backfillPreview1.status, 200);
+  const legacyCandidate = backfillPreview1.data.users.find(
+    (u: { userId: number }) => u.userId === legacyUser.id
+  );
+  assert.ok(legacyCandidate);
+  assert.equal(legacyCandidate.alreadyGranted, false);
+  assert.equal(legacyCandidate.eligible, true);
+  assert.equal(legacyCandidate.availableBalance, 0);
+
+  const backfillExec1 = await api('/admin/wallet/welcome-backfill/execute', {
+    method: 'POST',
+    token: adminToken,
+    body: { userIds: [legacyUser.id] },
+  });
+  assert.equal(backfillExec1.status, 200);
+  assert.equal(backfillExec1.data.grantedCount, 1);
+
+  // Re-executing backfill for same user must NOT grant twice
+  const backfillExec2 = await api('/admin/wallet/welcome-backfill/execute', {
+    method: 'POST',
+    token: adminToken,
+    body: { userIds: [legacyUser.id] },
+  });
+  assert.equal(backfillExec2.status, 200);
+  assert.equal(backfillExec2.data.grantedCount, 0);
+
+  const legacyWalletDetail = await api(`/admin/wallet/users/${legacyUser.id}`, { token: adminToken });
+  assert.equal(legacyWalletDetail.status, 200);
+  assert.equal(legacyWalletDetail.data.wallet.availableBalance, '10000.00');
+
+  // 4. RBAC 401/403 enforcement
+  assert.equal((await api('/wallet')).status, 401);
+  assert.equal((await api('/disputes/mine')).status, 401);
+  assert.equal((await api('/admin/wallet/overview')).status, 401);
+  assert.equal((await api('/admin/wallet/overview', { token: buyerToken })).status, 403);
+  assert.equal((await api('/admin/wallet/transactions', { token: buyerToken })).status, 403);
+  assert.equal(
+    (
+      await api('/admin/wallet/adjust', {
+        method: 'POST',
+        token: buyerToken,
+        body: { targetUserId: buyerId, direction: 'CREDIT', amount: 10, reason: 'اختبار رفض' },
+      })
+    ).status,
+    403
+  );
+  assert.equal((await api('/admin/disputes', { token: buyerToken })).status, 403);
+
+  const buyerFirstTxId: number = buyerWalletRes.data.transactions[0].id;
+  assert.equal(
+    (await api(`/wallet/transactions/${buyerFirstTxId}`, { token: providerToken })).status,
+    403
+  );
+
+  // 5 & 6. Course 1000 EGP purchase -> 20% commission (200) / 80% provider HELD (800), plus self-purchase & historical rate preservation
+  const course1000Res = await api('/courses', {
+    method: 'POST',
+    token: providerToken,
+    body: {
+      title: `دورة احترافية 1000 ${suffix}`,
+      subtitle: 'اختبار تقسيم العمولة 20% والضمان المالي',
+      description: 'محتوى متكامل لاختبار المحفظة الافتراضية وحفظ العمولة لكل معاملة.',
+      fieldId: firstFieldId,
+      level: 'INTERMEDIATE',
+      price: 1000,
+      status: 'PUBLISHED',
+      lessons: [
+        { title: 'الدرس الأول', content: 'شرح تفصيلي للمفاهيم الأساسية.', durationMinutes: 25, isFreePreview: true },
+        { title: 'الدرس الثاني', content: 'تطبيق عملي متقدم.', durationMinutes: 35, isFreePreview: false },
+      ],
+    },
+  });
+  assert.equal(course1000Res.status, 201);
+  const course1000Id: number = course1000Res.data.course.id;
+
+  // Self-purchase blocked
+  const selfCourseEnroll = await api(`/courses/${course1000Id}/enroll`, {
+    method: 'POST',
+    token: providerToken,
+  });
+  assert.equal(selfCourseEnroll.status, 400);
+
+  // Idempotent course enrollment
+  const idemKeyCourse = `idem-crs-${suffix}`;
+  const enroll1000 = await api(`/courses/${course1000Id}/enroll`, {
+    method: 'POST',
+    token: buyerToken,
+    body: { idempotencyKey: idemKeyCourse },
+  });
+  assert.equal(enroll1000.status, 201);
+  assert.equal(enroll1000.data.payment.amount, '1000.00');
+  assert.equal(enroll1000.data.payment.commissionRate, '20.00');
+  assert.equal(enroll1000.data.payment.commissionAmount, '200.00');
+  assert.equal(enroll1000.data.payment.netAmount, '800.00');
+  assert.equal(enroll1000.data.payment.status, 'HELD');
+  const pay1000Id: number = enroll1000.data.payment.id;
+  await assertBalancedTransaction(enroll1000.data.payment.walletTransactionId);
+
+  // Idempotency replay returns same payment without double charge
+  const enroll1000Replay = await api(`/courses/${course1000Id}/enroll`, {
+    method: 'POST',
+    token: buyerToken,
+    body: { idempotencyKey: idemKeyCourse },
+  });
+  assert.equal(enroll1000Replay.status, 200);
+  assert.equal(enroll1000Replay.data.idempotentReplay, true);
+  assert.equal(enroll1000Replay.data.payment.id, pay1000Id);
+
+  // Check buyer (9000.00 available) & provider (0.00 available, 800.00 held)
+  let buyerW = (await api('/wallet', { token: buyerToken })).data.wallet;
+  let providerW = (await api('/wallet', { token: providerToken })).data.wallet;
+  assert.equal(buyerW.availableBalance, '9000.00');
+  assert.equal(buyerW.totalSpent, '1000.00');
+  assert.equal(providerW.heldEarningsBalance, '800.00');
+  assert.equal(providerW.availableBalance, '10000.00');
+
+  // Historical payment row preserves 10.00 rate, changing commission to 25% only affects NEW purchases
+  const [histPay] = await testDb
+    .insert(paymentsTable)
+    .values({
+      payerUserId: buyerId,
+      payeeUserId: providerId,
+      entityType: 'COURSE_ENROLLMENT',
+      entityId: 999999,
+      serviceTitle: 'معاملة تاريخية محفوظة',
+      amount: '100.00',
+      commissionRate: '10.00',
+      commissionAmount: '10.00',
+      netAmount: '90.00',
+      currency: 'EGP',
+      paymentMode: 'SIMULATED',
+      status: 'RELEASED',
+      paymentReference: `HIST-${suffix}`,
+      isVirtualSimulation: true,
+    })
+    .returning();
+
+  const updateComm25 = await api('/admin/settings', {
+    method: 'PUT',
+    token: adminToken,
+    body: { key: 'commission_rate_percent', value: '25' },
+  });
+  assert.equal(updateComm25.status, 200);
+
+  const course200Res = await api('/courses', {
+    method: 'POST',
+    token: providerToken,
+    body: {
+      title: `دورة عمولة 25% ${suffix}`,
+      subtitle: 'اختبار تحديث نسبة العمولة على المعاملات الجديدة فقط',
+      description: 'تتحقق هذه الدورة من عدم تأثر المعاملات السابقة بتغيير الإعداد.',
+      fieldId: firstFieldId,
+      level: 'BEGINNER',
+      price: 200,
+      status: 'PUBLISHED',
+      lessons: [{ title: 'درس وحيد', content: 'محتوى الدرس الوحيد لاختبار الاسترداد.', durationMinutes: 20 }],
+    },
+  });
+  assert.equal(course200Res.status, 201);
+  const course200Id: number = course200Res.data.course.id;
+
+  const enroll200 = await api(`/courses/${course200Id}/enroll`, {
+    method: 'POST',
+    token: buyerToken,
+    body: { idempotencyKey: `idem-200-${suffix}` },
+  });
+  assert.equal(enroll200.status, 201);
+  assert.equal(enroll200.data.payment.commissionRate, '25.00');
+  assert.equal(enroll200.data.payment.commissionAmount, '50.00');
+  assert.equal(enroll200.data.payment.netAmount, '150.00');
+
+  // Verify historical 10% and previous 20% rows remained untouched
+  const [reloadedHist] = await testDb
+    .select()
+    .from(paymentsTable)
+    .where(eq(paymentsTable.id, histPay.id));
+  const [reloaded1000] = await testDb
+    .select()
+    .from(paymentsTable)
+    .where(eq(paymentsTable.id, pay1000Id));
+  assert.equal(reloadedHist.commissionRate, '10.00');
+  assert.equal(reloaded1000.commissionRate, '20.00');
+
+  // Restore commission rate back to 20%
+  await api('/admin/settings', {
+    method: 'PUT',
+    token: adminToken,
+    body: { key: 'commission_rate_percent', value: '20' },
+  });
+
+  // 7. Course pre-lesson refund -> full restore & duplicate refund guard
+  const cancel200 = await api(`/courses/${course200Id}/cancel-enrollment`, {
+    method: 'POST',
+    token: buyerToken,
+    body: { reason: 'انسحاب قبل بدء الدروس' },
+  });
+  assert.equal(cancel200.status, 200);
+  assert.equal(cancel200.data.refunded, true);
+  assert.equal(cancel200.data.payment.status, 'REFUNDED');
+
+  // Duplicate cancel/refund rejected
+  const dupCancel200 = await api(`/courses/${course200Id}/cancel-enrollment`, {
+    method: 'POST',
+    token: buyerToken,
+  });
+  assert.equal(dupCancel200.status, 404);
+
+  // Course 1000: complete 1 lesson -> cancel returns 400 requiresDispute: true -> confirm-completion releases 800.00!
+  const course1000Detail = await api(`/courses/${course1000Id}`, { token: buyerToken });
+  const firstLsnId = course1000Detail.data.lessons[0].id;
+  assert.equal(
+    (await api(`/courses/${course1000Id}/lessons/${firstLsnId}/complete`, { method: 'POST', token: buyerToken })).status,
+    200
+  );
+  const cancelAfterStart = await api(`/courses/${course1000Id}/cancel-enrollment`, {
+    method: 'POST',
+    token: buyerToken,
+  });
+  assert.equal(cancelAfterStart.status, 400);
+  assert.equal(cancelAfterStart.data.requiresDispute, true);
+
+  const confirmCourse1000 = await api(`/courses/${course1000Id}/confirm-completion`, {
+    method: 'POST',
+    token: buyerToken,
+  });
+  assert.equal(confirmCourse1000.status, 200);
+  assert.equal(confirmCourse1000.data.released, true);
+  assert.equal(confirmCourse1000.data.payment.status, 'RELEASED');
+
+  providerW = (await api('/wallet', { token: providerToken })).data.wallet;
+  assert.equal(providerW.availableBalance, '10800.00');
+  assert.equal(providerW.heldEarningsBalance, '0.00');
+  assert.equal(providerW.releasedEarningsTotal, '800.00');
+
+  // 8. Insufficient balance & concurrent overspend race (two 6000 EGP purchases against 10,000 EGP wallet)
+  const regRaceBuyer = await api('/auth/register', {
+    method: 'POST',
+    body: {
+      email: `qa.race.buyer.${suffix}@jusoor.test`,
+      password,
+      fullName: 'طالب اختبار التنافس المالي',
+      primaryRole: 'STUDENT',
+      stageId: firstStageId,
+    },
+  });
+  assert.equal(regRaceBuyer.status, 201);
+  const raceBuyerToken: string = regRaceBuyer.data.token;
+  const raceBuyerId: number = regRaceBuyer.data.user.id;
+
+  const createExpensiveCourse = async (price: number, label: string) => {
+    const r = await api('/courses', {
+      method: 'POST',
+      token: providerToken,
+      body: {
+        title: `${label} ${suffix}`,
+        subtitle: 'اختبار رصيد غير كافٍ والتزامن',
+        description: 'دورة لاختبار الحماية من الرصيد السالب أثناء الطلبات المتزامنة.',
+        fieldId: firstFieldId,
+        level: 'ADVANCED',
+        price,
+        status: 'PUBLISHED',
+        lessons: [{ title: 'درس التحدي', content: 'محتوى الدرس لاختبار التزامن المالي.', durationMinutes: 30 }],
+      },
+    });
+    assert.equal(r.status, 201);
+    return r.data.course.id as number;
+  };
+
+  const course15000Id = await createExpensiveCourse(15000, 'دورة فوق الرصيد');
+  const overBalanceRes = await api(`/courses/${course15000Id}/enroll`, {
+    method: 'POST',
+    token: raceBuyerToken,
+  });
+  assert.equal(overBalanceRes.status, 400);
+  assert.equal(
+    (await api('/wallet', { token: raceBuyerToken })).data.wallet.availableBalance,
+    '10000.00'
+  );
+
+  const [courseRaceAId, courseRaceBId] = await Promise.all([
+    createExpensiveCourse(6000, 'دورة تزامن أ'),
+    createExpensiveCourse(6000, 'دورة تزامن ب'),
+  ]);
+  const [raceResA, raceResB] = await Promise.all([
+    api(`/courses/${courseRaceAId}/enroll`, { method: 'POST', token: raceBuyerToken }),
+    api(`/courses/${courseRaceBId}/enroll`, { method: 'POST', token: raceBuyerToken }),
+  ]);
+  const statuses = [raceResA.status, raceResB.status].sort();
+  assert.deepEqual(statuses, [201, 400]);
+
+  const raceWalletAfter = (await api('/wallet', { token: raceBuyerToken })).data.wallet;
+  assert.equal(raceWalletAfter.availableBalance, '4000.00');
+  const racePayments = await testDb
+    .select()
+    .from(paymentsTable)
+    .where(eq(paymentsTable.payerUserId, raceBuyerId));
+  assert.equal(racePayments.length, 1);
+
+  // 9. Tasks Marketplace: accept -> pre-execution cancel refund -> second task IN_PROGRESS blocks direct cancel -> DELIVERED sets releaseEligibleAt -> COMPLETED releases
+  const t1Res = await api('/tasks', {
+    method: 'POST',
+    token: buyerToken,
+    body: {
+      title: `مهمة استرداد قبل التنفيذ ${suffix}`,
+      description: 'مهمة اختبار لإثبات استرداد الرصيد الكامل قبل بدء التنفيذ.',
+      categoryId: firstCategoryId,
+      fieldId: firstFieldId,
+      stageId: firstStageId,
+      budget: 500,
+      expectedDuration: 'يومان',
+      preferredMethod: 'ONLINE',
+      deadline: futureIsoDate(15),
+    },
+  });
+  assert.equal(t1Res.status, 201);
+  const t1Id: number = t1Res.data.task.id;
+
+  const o1Res = await api(`/tasks/${t1Id}/offers`, {
+    method: 'POST',
+    token: providerToken,
+    body: {
+      proposal: 'عرض تفصيلي لتنفيذ المهمة باحترافية عالية.',
+      proposedPrice: 500,
+      expectedDuration: 'يومان',
+      deliveryMethod: 'ONLINE',
+    },
+  });
+  assert.equal(o1Res.status, 201);
+  const acceptO1 = await api(`/tasks/${t1Id}/accept-offer/${o1Res.data.offer.id}`, {
+    method: 'POST',
+    token: buyerToken,
+    body: { idempotencyKey: `idem-tsk1-${suffix}` },
+  });
+  assert.equal(acceptO1.status, 200);
+  assert.equal(acceptO1.data.payment.status, 'HELD');
+
+  const cancelT1 = await api(`/tasks/${t1Id}/status`, {
+    method: 'POST',
+    token: buyerToken,
+    body: { toStatus: 'CANCELLED', note: 'إلغاء قبل بدء التنفيذ' },
+  });
+  assert.equal(cancelT1.status, 200);
+  assert.equal(
+    (await api('/wallet', { token: buyerToken })).data.wallet.availableBalance,
+    '9000.00'
+  );
+
+  const t2Res = await api('/tasks', {
+    method: 'POST',
+    token: buyerToken,
+    body: {
+      title: `مهمة تسليم وإتمام ${suffix}`,
+      description: 'مهمة لاختبار منع الإلغاء المباشر بعد التنفيذ ثم التحرير عند الإتمام.',
+      categoryId: firstCategoryId,
+      fieldId: firstFieldId,
+      stageId: firstStageId,
+      budget: 500,
+      expectedDuration: 'يومان',
+      preferredMethod: 'ONLINE',
+      deadline: futureIsoDate(15),
+    },
+  });
+  const t2Id: number = t2Res.data.task.id;
+  const o2Res = await api(`/tasks/${t2Id}/offers`, {
+    method: 'POST',
+    token: providerToken,
+    body: {
+      proposal: 'سأبدأ العمل فور القبول وأسلم المخرجات في الموعد.',
+      proposedPrice: 500,
+      expectedDuration: 'يومان',
+      deliveryMethod: 'ONLINE',
+    },
+  });
+  const o2Id: number = o2Res.data.offer.id;
+  assert.equal(
+    (await api(`/tasks/${t2Id}/accept-offer/${o2Id}`, { method: 'POST', token: buyerToken })).status,
+    200
+  );
+  assert.equal(
+    (await api(`/tasks/${t2Id}/status`, { method: 'POST', token: providerToken, body: { toStatus: 'IN_PROGRESS' } })).status,
+    200
+  );
+
+  // Post-IN_PROGRESS direct cancel requires dispute
+  const cancelT2DuringWork = await api(`/tasks/${t2Id}/status`, {
+    method: 'POST',
+    token: buyerToken,
+    body: { toStatus: 'CANCELLED' },
+  });
+  assert.equal(cancelT2DuringWork.status, 400);
+  assert.equal(cancelT2DuringWork.data.requiresDispute, true);
+
+  assert.equal(
+    (
+      await api(`/tasks/${t2Id}/status`, {
+        method: 'POST',
+        token: providerToken,
+        body: { toStatus: 'DELIVERED', deliverableSummary: 'تم تسليم المخرجات النهائية للمهمة بنجاح.' },
+      })
+    ).status,
+    200
+  );
+  const t2DetailAfterDeliver = await api(`/tasks/${t2Id}`, { token: buyerToken });
+  assert.equal(t2DetailAfterDeliver.data.acceptedPayment.status, 'HELD');
+  assert.ok(t2DetailAfterDeliver.data.acceptedPayment.releaseEligibleAt);
+
+  assert.equal(
+    (await api(`/tasks/${t2Id}/status`, { method: 'POST', token: buyerToken, body: { toStatus: 'COMPLETED' } })).status,
+    200
+  );
+  providerW = (await api('/wallet', { token: providerToken })).data.wallet;
+  assert.equal(providerW.availableBalance, '11200.00'); // +400 net (80% of 500)
+
+  // 10. 1:1 Booking: provider COMPLETED marks deliveryConfirmed only -> student COMPLETED releases 200.00
+  const bkgSlot1 = await api('/availability', {
+    method: 'POST',
+    token: providerToken,
+    body: {
+      dayOfWeek: 'الثلاثاء',
+      slotDate: futureIsoDate(16),
+      startTime: '11:00',
+      endTime: '12:00',
+      serviceType: 'MENTORSHIP',
+    },
+  });
+  assert.equal(bkgSlot1.status, 201);
+  const bkgSlot1Id: number = bkgSlot1.data.slot.id;
+
+  // Self-booking blocked
+  assert.equal(
+    (
+      await api('/bookings', {
+        method: 'POST',
+        token: providerToken,
+        body: { availabilityId: bkgSlot1Id, topic: 'حجز ذاتي مرفوض' },
+      })
+    ).status,
+    400
+  );
+
+  const createBkg1 = await api('/bookings', {
+    method: 'POST',
+    token: buyerToken,
+    body: {
+      availabilityId: bkgSlot1Id,
+      topic: `استشارة مهنية ${suffix}`,
+      idempotencyKey: `idem-bkg-${suffix}`,
+    },
+  });
+  assert.equal(createBkg1.status, 201);
+  assert.equal(createBkg1.data.payment.amount, '250.00');
+  assert.equal(createBkg1.data.payment.netAmount, '200.00');
+  const bkg1Id: number = createBkg1.data.booking.id;
+
+  const providerMarkBkg = await api(`/bookings/${bkg1Id}/status`, {
+    method: 'PATCH',
+    token: providerToken,
+    body: { status: 'COMPLETED' },
+  });
+  assert.equal(providerMarkBkg.status, 200);
+  assert.equal(providerMarkBkg.data.deliveryMarked, true);
+  assert.equal(providerMarkBkg.data.requiresStudentConfirmation, true);
+  assert.equal(providerMarkBkg.data.payment.status, 'HELD');
+  assert.ok(providerMarkBkg.data.payment.releaseEligibleAt);
+
+  const studentConfirmBkg = await api(`/bookings/${bkg1Id}/status`, {
+    method: 'PATCH',
+    token: buyerToken,
+    body: { status: 'COMPLETED' },
+  });
+  assert.equal(studentConfirmBkg.status, 200);
+  assert.equal(studentConfirmBkg.data.earningsReleased, true);
+  assert.equal(studentConfirmBkg.data.payment.status, 'RELEASED');
+  providerW = (await api('/wallet', { token: providerToken })).data.wallet;
+  assert.equal(providerW.availableBalance, '11400.00'); // +200 net
+
+  // 11. Teaching Sessions: ONE_TO_ONE competing auto-refund & GROUP teacher cancel refund
+  const sess1Start = new Date(Date.now() + 18 * 86_400_000).toISOString();
+  const sess1End = new Date(Date.now() + 18 * 86_400_000 + 3_600_000).toISOString();
+  const createPaid1on1 = await api('/teaching-sessions', {
+    method: 'POST',
+    token: providerToken,
+    body: {
+      sessionType: 'ONE_TO_ONE',
+      title: `حصة فردية مدفوعة ${suffix}`,
+      description: 'اختبار خصم المحفظة واسترداد الطالب المنافس تلقائياً.',
+      subjectId: firstSubjectId,
+      stageId: firstStageId,
+      startTime: sess1Start,
+      endTime: sess1End,
+      price: 150,
+      deliveryMode: 'ONLINE',
+    },
+  });
+  assert.equal(createPaid1on1.status, 201);
+  const paid1on1Id: number = createPaid1on1.data.session.id;
+
+  // Self-enroll blocked
+  assert.equal(
+    (await api(`/teaching-sessions/${paid1on1Id}/enroll`, { method: 'POST', token: providerToken })).status,
+    400
+  );
+
+  const enrBuyer = await api(`/teaching-sessions/${paid1on1Id}/enroll`, {
+    method: 'POST',
+    token: buyerToken,
+    body: { notes: 'طلب الحصة', idempotencyKey: `idem-ses1-${suffix}` },
+  });
+  assert.equal(enrBuyer.status, 201);
+  const enrRace = await api(`/teaching-sessions/${paid1on1Id}/enroll`, {
+    method: 'POST',
+    token: raceBuyerToken,
+    body: { notes: 'طلب منافس سيتم استرداده' },
+  });
+  assert.equal(enrRace.status, 201);
+  assert.equal(
+    (await api('/wallet', { token: raceBuyerToken })).data.wallet.availableBalance,
+    '3850.00'
+  );
+
+  // Provider accepts buyer -> raceBuyer auto-rejected & 150.00 refunded!
+  const acceptSess = await api(`/session-enrollments/${enrBuyer.data.enrollment.id}/accept`, {
+    method: 'POST',
+    token: providerToken,
+  });
+  assert.equal(acceptSess.status, 200);
+  assert.equal(
+    (await api('/wallet', { token: raceBuyerToken })).data.wallet.availableBalance,
+    '4000.00'
+  );
+
+  const confirmSess = await api(`/session-enrollments/${enrBuyer.data.enrollment.id}/confirm-completion`, {
+    method: 'POST',
+    token: buyerToken,
+  });
+  assert.equal(confirmSess.status, 200);
+  assert.equal(confirmSess.data.earningsReleased, true);
+
+  // Group session cancel refunds enrolled student
+  const createPaidGroup = await api('/teaching-sessions', {
+    method: 'POST',
+    token: providerToken,
+    body: {
+      sessionType: 'GROUP',
+      title: `ورشة جماعية للاسترداد ${suffix}`,
+      description: 'اختبار إلغاء المعلم واسترداد جميع المشاركين.',
+      subjectId: firstSubjectId,
+      stageId: firstStageId,
+      startTime: new Date(Date.now() + 22 * 86_400_000).toISOString(),
+      endTime: new Date(Date.now() + 22 * 86_400_000 + 3_600_000).toISOString(),
+      capacity: 4,
+      price: 100,
+      deliveryMode: 'ONLINE',
+    },
+  });
+  assert.equal(createPaidGroup.status, 201);
+  const paidGroupId: number = createPaidGroup.data.session.id;
+
+  assert.equal(
+    (await api(`/teaching-sessions/${paidGroupId}/enroll`, { method: 'POST', token: raceBuyerToken })).status,
+    201
+  );
+  assert.equal(
+    (await api('/wallet', { token: raceBuyerToken })).data.wallet.availableBalance,
+    '3900.00'
+  );
+  assert.equal(
+    (await api(`/teaching-sessions/${paidGroupId}/cancel`, { method: 'POST', token: providerToken })).status,
+    200
+  );
+  assert.equal(
+    (await api('/wallet', { token: raceBuyerToken })).data.wallet.availableBalance,
+    '4000.00'
+  );
+
+  // 12. 7-day auto-release job & 13. Disputes (freeze -> block auto-release -> Admin RELEASE_TO_PROVIDER & REFUND_BUYER)
+  const bkgSlotAuto = await api('/availability', {
+    method: 'POST',
+    token: providerToken,
+    body: {
+      dayOfWeek: 'الأربعاء',
+      slotDate: futureIsoDate(19),
+      startTime: '15:00',
+      endTime: '16:00',
+      serviceType: 'MENTORSHIP',
+    },
+  });
+  const bkgAutoRes = await api('/bookings', {
+    method: 'POST',
+    token: buyerToken,
+    body: { availabilityId: bkgSlotAuto.data.slot.id, topic: `جلسة تحرير تلقائي ${suffix}` },
+  });
+  assert.equal(bkgAutoRes.status, 201);
+  const bkgAutoId: number = bkgAutoRes.data.booking.id;
+  const payAutoId: number = bkgAutoRes.data.payment.id;
+
+  // Provider marks delivered -> releaseEligibleAt = +7 days
+  assert.equal(
+    (await api(`/bookings/${bkgAutoId}/status`, { method: 'PATCH', token: providerToken, body: { status: 'COMPLETED' } })).status,
+    200
+  );
+  // Backdate release_eligible_at in test schema to simulate 7 days elapsed
+  await testDb.execute(
+    sql`UPDATE payments SET release_eligible_at = NOW() - INTERVAL '2 hours' WHERE id = ${payAutoId}`
+  );
+  const autoReleaseOutcome = await api('/admin/wallet/process-escrow-releases', {
+    method: 'POST',
+    token: adminToken,
+  });
+  assert.equal(autoReleaseOutcome.status, 200);
+  assert.ok(autoReleaseOutcome.data.releasedCount >= 1);
+  const [autoReleasedPay] = await testDb
+    .select()
+    .from(paymentsTable)
+    .where(eq(paymentsTable.id, payAutoId));
+  assert.equal(autoReleasedPay.status, 'RELEASED');
+  assert.equal(autoReleasedPay.autoReleased, true);
+
+  // Dispute Case A: freeze -> block auto-release -> Admin RELEASE_TO_PROVIDER
+  const bkgSlotDisp1 = await api('/availability', {
+    method: 'POST',
+    token: providerToken,
+    body: {
+      dayOfWeek: 'الخميس',
+      slotDate: futureIsoDate(20),
+      startTime: '16:00',
+      endTime: '17:00',
+      serviceType: 'MENTORSHIP',
+    },
+  });
+  const bkgDisp1Res = await api('/bookings', {
+    method: 'POST',
+    token: buyerToken,
+    body: { availabilityId: bkgSlotDisp1.data.slot.id, topic: `جلسة نزاع تحرير ${suffix}` },
+  });
+  assert.equal(bkgDisp1Res.status, 201);
+  const bkgDisp1Id: number = bkgDisp1Res.data.booking.id;
+  const payDisp1Id: number = bkgDisp1Res.data.payment.id;
+  await api(`/bookings/${bkgDisp1Id}/status`, {
+    method: 'PATCH',
+    token: providerToken,
+    body: { status: 'COMPLETED' },
+  });
+
+  // Outsider cannot open dispute (403)
+  assert.equal(
+    (
+      await api('/disputes', {
+        method: 'POST',
+        token: raceBuyerToken,
+        body: { paymentId: payDisp1Id, reason: 'محاولة غير مصرح بها', details: 'اختبار صلاحيات فتح النزاعات في المنصة' },
+      })
+    ).status,
+    403
+  );
+
+  // Buyer opens dispute -> payment status FROZEN, provider held -> frozen
+  const openDisp1 = await api('/disputes', {
+    method: 'POST',
+    token: buyerToken,
+    body: {
+      paymentId: payDisp1Id,
+      reason: 'اختلاف حول محاور الجلسة',
+      details: 'لم يتم تغطية الجزء التطبيقي المتفق عليه في الجلسة بالكامل.',
+    },
+  });
+  assert.equal(openDisp1.status, 201);
+  const disp1Id: number = openDisp1.data.dispute.id;
+  assert.equal(
+    (await api('/wallet', { token: providerToken })).data.wallet.frozenEarningsBalance,
+    '200.00'
+  );
+
+  // Backdating release_eligible_at must NOT auto-release while FROZEN
+  await testDb.execute(
+    sql`UPDATE payments SET release_eligible_at = NOW() - INTERVAL '1 day' WHERE id = ${payDisp1Id}`
+  );
+  await api('/admin/wallet/process-escrow-releases', { method: 'POST', token: adminToken });
+  const [stillFrozen] = await testDb
+    .select()
+    .from(paymentsTable)
+    .where(eq(paymentsTable.id, payDisp1Id));
+  assert.equal(stillFrozen.status, 'FROZEN');
+
+  // Admin resolves Dispute A -> RELEASE_TO_PROVIDER
+  const resolveDisp1 = await api(`/admin/disputes/${disp1Id}/resolve`, {
+    method: 'POST',
+    token: adminToken,
+    body: { decision: 'RELEASE_TO_PROVIDER', resolutionNote: 'ثبت تقديم الجلسة وفق المحاور المعلنة.' },
+  });
+  assert.equal(resolveDisp1.status, 200);
+  assert.equal(resolveDisp1.data.dispute.status, 'RESOLVED_RELEASE_PROVIDER');
+  const [resolvedPay1] = await testDb
+    .select()
+    .from(paymentsTable)
+    .where(eq(paymentsTable.id, payDisp1Id));
+  assert.equal(resolvedPay1.status, 'RELEASED');
+  assert.equal(
+    (await api('/wallet', { token: providerToken })).data.wallet.frozenEarningsBalance,
+    '0.00'
+  );
+
+  // Dispute Case B: freeze -> Admin REFUND_BUYER
+  const bkgSlotDisp2 = await api('/availability', {
+    method: 'POST',
+    token: providerToken,
+    body: {
+      dayOfWeek: 'الجمعة',
+      slotDate: futureIsoDate(21),
+      startTime: '17:00',
+      endTime: '18:00',
+      serviceType: 'MENTORSHIP',
+    },
+  });
+  const bkgDisp2Res = await api('/bookings', {
+    method: 'POST',
+    token: buyerToken,
+    body: { availabilityId: bkgSlotDisp2.data.slot.id, topic: `جلسة نزاع استرداد ${suffix}` },
+  });
+  const payDisp2Id: number = bkgDisp2Res.data.payment.id;
+  const buyerBalBeforeDisp2 = Number(
+    (await api('/wallet', { token: buyerToken })).data.wallet.availableBalance
+  );
+
+  const openDisp2 = await api('/disputes', {
+    method: 'POST',
+    token: buyerToken,
+    body: {
+      paymentId: payDisp2Id,
+      reason: 'عدم حضور الجلسة',
+      details: 'تغيب مقدّم الخدمة عن الموعد دون إشعار مسبق.',
+    },
+  });
+  assert.equal(openDisp2.status, 201);
+  const resolveDisp2 = await api(`/admin/disputes/${openDisp2.data.dispute.id}/resolve`, {
+    method: 'POST',
+    token: adminToken,
+    body: { decision: 'REFUND_BUYER', resolutionNote: 'تأكد عدم انعقاد الجلسة في موعدها.' },
+  });
+  assert.equal(resolveDisp2.status, 200);
+  assert.equal(resolveDisp2.data.dispute.status, 'RESOLVED_REFUND_BUYER');
+  const buyerBalAfterDisp2 = Number(
+    (await api('/wallet', { token: buyerToken })).data.wallet.availableBalance
+  );
+  assert.equal(buyerBalAfterDisp2, buyerBalBeforeDisp2 + 250);
+
+  // 14. Admin manual CREDIT/DEBIT adjustment (and negative-balance rejection)
+  const adjCredit = await api('/admin/wallet/adjust', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      targetUserId: buyerId,
+      direction: 'CREDIT',
+      amount: 300,
+      reason: 'تعويض تجربة تعليمية افتراضي',
+      idempotencyKey: `idem-adj-${suffix}`,
+    },
+  });
+  assert.equal(adjCredit.status, 201);
+  assert.equal(
+    Number((await api('/wallet', { token: buyerToken })).data.wallet.availableBalance),
+    buyerBalAfterDisp2 + 300
+  );
+
+  const badDebit = await api('/admin/wallet/adjust', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      targetUserId: buyerId,
+      direction: 'DEBIT',
+      amount: 999999,
+      reason: 'محاولة خصم تتجاوز الرصيد المتاح',
+    },
+  });
+  assert.equal(badDebit.status, 400);
+
+  // 15. Admin wallet overview & ledger transaction filters + verify double-entry balance across ALL created transactions
+  const adminWalletOverview = await api('/admin/wallet/overview', { token: adminToken });
+  assert.equal(adminWalletOverview.status, 200);
+  assert.equal(adminWalletOverview.data.isVirtualSimulation, true);
+  assert.ok(adminWalletOverview.data.auditLogs.length >= 3);
+
+  const adminTxList = await api('/admin/wallet/transactions?type=PURCHASE', { token: adminToken });
+  assert.equal(adminTxList.status, 200);
+  assert.ok(adminTxList.data.transactions.length >= 4);
+  for (const tx of adminTxList.data.transactions.slice(0, 10)) {
+    assert.equal(verifyLedgerEntriesBalanced(tx.entries), true);
+  }
+});

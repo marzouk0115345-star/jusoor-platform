@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import {
   apiFetch,
   COURSE_ENROLLMENT_STATUS_LABELS_AR,
-  formatCurrencyPrice,
+  formatVirtualCredits,
   getCenterVerificationLabelAr,
   LEVEL_LABELS_AR,
   WEEKDAY_LABELS_AR,
@@ -747,7 +747,9 @@ export function CenterProfilePage() {
                             </Link>
 
                             <span className="font-mono-num font-extrabold text-[#102A43] shrink-0">
-                              {formatCurrencyPrice(course.price, course.currency, 'ar')}
+                              {Number(course.price) <= 0
+                                ? 'مجانية'
+                                : formatVirtualCredits(course.price, 'ar')}
                             </span>
                           </div>
 

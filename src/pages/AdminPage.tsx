@@ -2,11 +2,13 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   apiFetch,
+  formatVirtualCredits,
   getCenterVerificationLabelAr,
   ROLE_LABELS_AR,
 } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { AdminCurriculumManager } from '../components/AdminCurriculumManager';
+import { AdminFinanceManager } from '../components/admin/AdminFinanceManager';
 import { PageHeader } from '../components/ui/PageHeader';
 import { StatCard } from '../components/ui/StatCard';
 import { StateBanner } from '../components/ui/StateBanner';
@@ -94,7 +96,7 @@ export function AdminPage() {
   const [modData, setModData] = useState<AdminModerationData | null>(null);
   const [newFieldAr, setNewFieldAr] = useState('');
   const [newFieldEn, setNewFieldEn] = useState('');
-  const [commissionRate, setCommissionRate] = useState('10');
+  const [commissionRate, setCommissionRate] = useState('20');
   const [originFilter, setOriginFilter] = useState<'LIVE' | 'REAL' | 'DEMO' | 'QA_TEST'>('LIVE');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -285,8 +287,8 @@ export function AdminPage() {
             </div>
             <div className="col-6 col-lg-3">
               <StatCard
-                label="حجم المعاملات / العمولة"
-                value={`$${overview.stats.totalVolume} / $${overview.stats.totalCommission}`}
+                label="حجم التداول الافتراضي / العمولة"
+                value={`${formatVirtualCredits(overview.stats.totalVolume)} / ${formatVirtualCredits(overview.stats.totalCommission)}`}
                 icon="bi-cash-stack"
                 accent="teal"
               />
@@ -638,6 +640,8 @@ export function AdminPage() {
             </div>
           </div>
         )}
+
+        <AdminFinanceManager onChanged={loadAdmin} />
 
         <AdminCurriculumManager />
       </div>

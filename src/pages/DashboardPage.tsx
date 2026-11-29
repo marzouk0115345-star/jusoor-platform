@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   apiFetch,
   ROLE_LABELS_AR,
@@ -10,14 +10,24 @@ import {
   COURSE_STATUS_LABELS_AR,
   LEVEL_LABELS_AR,
   formatSessionDateRange,
-  formatCurrencyPrice,
+  formatVirtualCredits,
+  confirmSessionEnrollmentCompletion,
   isOfflineDeliveryMode,
+  WALLET_PAYMENT_STATUS_LABELS_AR,
+  VIRTUAL_WALLET_SHORT_DISCLAIMER_AR,
   type ProviderCourseItem,
+  type ResolvedNotificationItem,
+  type WalletSummary,
+  type WalletPaymentItem,
+  type WalletDisputeItem,
 } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { TeacherSessionManager } from '../components/TeacherSessionManager';
 import { SafeImage } from '../components/SafeImage';
 import { CourseEditorModal } from '../components/courses/CourseEditorModal';
+import { NotificationCardList } from '../components/notifications/NotificationCardList';
+import { WalletPanel } from '../components/wallet/WalletPanel';
+import { OpenDisputeModal } from '../components/wallet/OpenDisputeModal';
 import { PageHeader } from '../components/ui/PageHeader';
 import { StatCard } from '../components/ui/StatCard';
 import { StateBanner } from '../components/ui/StateBanner';
@@ -73,18 +83,14 @@ interface DashboardPayload {
     subjectNameAr?: string | null;
     gradeNameAr?: string | null;
     systemNameAr?: string | null;
+    payment?: WalletPaymentItem | null;
+    activeDispute?: WalletDisputeItem | null;
   }>;
   teachingSessionsSummary?: {
     totalSessions: number;
     pendingRequests: number;
   };
-  notifications: Array<{
-    id: number;
-    title: string;
-    body: string;
-    isRead: boolean;
-    linkUrl: string | null;
-  }>;
+  notifications: ResolvedNotificationItem[];
   certificates: Array<{
     id: number;
     title: string;
@@ -95,7 +101,10 @@ interface DashboardPayload {
     coursesCount: number;
     offersSubmittedCount: number;
     totalNetEarnings: number;
+    heldEarningsBalance?: number;
+    releasedEarningsTotal?: number;
   };
+  walletSummary?: WalletSummary | null;
   providerCourses?: ProviderCourseItem[];
   recommendedOpportunities: Array<{
     id: number;
@@ -111,6 +120,7 @@ interface DashboardPayload {
 
 type DashboardSection =
   | 'overview'
+  | 'wallet'
   | 'manage-courses'
   | 'my-sessions'
   | 'manage-sessions'
@@ -119,12 +129,16 @@ type DashboardSection =
   | 'notifications';
 
 export function DashboardPage() {
-  const { user, openAuthModal, logout, locale } = useAuth();
+  const { user, openAuthModal, logout, locale, refreshUser } = useAuth();
   const isAr = locale === 'ar';
+  const [searchParams] = useSearchParams();
   const [data, setData] = useState<DashboardPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<DashboardSection>('overview');
+  const [highlightedSessionId, setHighlightedSessionId] = useState<number | null>(
+    null
+  );
   const [courseModalOpen, setCourseModalOpen] = useState(false);
   const [editingCourse, setEditingCourse] = useState<ProviderCourseItem | null>(
     null
@@ -133,6 +147,11 @@ export function DashboardPage() {
     'ALL' | 'PUBLISHED' | 'DRAFT'
   >('ALL');
   const [togglingCourseId, setTogglingCourseId] = useState<number | null>(null);
+  const [sessionDisputeTarget, setSessionDisputeTarget] = useState<{
+    paymentId: number;
+    title: string;
+    amount: string;
+  } | null>(null);
   const [lessonFilter, setLessonFilter] = useState<
     | 'ALL'
     | 'INDIVIDUAL'
@@ -163,17 +182,74 @@ export function DashboardPage() {
     loadDashboard();
   }, [loadDashboard]);
 
+  useEffect(() => {
+    const sec = searchParams.get('section') as DashboardSection | null;
+    const validSections: DashboardSection[] = [
+      'overview',
+      'wallet',
+      'manage-courses',
+      'my-sessions',
+      'manage-sessions',
+      'courses-tasks',
+      'consultations',
+      'notifications',
+    ];
+    if (sec && validSections.includes(sec)) {
+      setActiveSection(sec);
+    }
+    const sId = Number(searchParams.get('sessionId'));
+    if (Number.isInteger(sId) && sId > 0) {
+      setHighlightedSessionId(sId);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (!data || !highlightedSessionId) return;
+    const rowEl = document.querySelector(`[data-session-id="${highlightedSessionId}"]`);
+    if (rowEl) {
+      rowEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    const timer = window.setTimeout(() => setHighlightedSessionId(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [data, highlightedSessionId, activeSection]);
+
   const handleCancelLessonEnrollment = async (enrollmentId: number) => {
     setActionMsg(null);
     try {
-      await apiFetch(`/api/session-enrollments/${enrollmentId}/cancel`, {
-        method: 'POST',
-        body: JSON.stringify({}),
-      });
-      setActionMsg('تم إلغاء طلب الجلسة وتحديث المقاعد.');
+      const res = await apiFetch<{ refunded?: boolean }>(
+        `/api/session-enrollments/${enrollmentId}/cancel`,
+        {
+          method: 'POST',
+          body: JSON.stringify({}),
+        }
+      );
+      setActionMsg(
+        res.refunded
+          ? 'تم إلغاء طلب الجلسة واسترداد المبلغ الافتراضي بالكامل إلى محفظتك.'
+          : 'تم إلغاء طلب الجلسة وتحديث المقاعد.'
+      );
       await loadDashboard();
+      await refreshUser();
     } catch (err) {
       setActionMsg(err instanceof Error ? err.message : 'تعذر إلغاء الحجز.');
+    }
+  };
+
+  const handleConfirmSessionCompletion = async (enrollmentId: number) => {
+    setActionMsg(null);
+    try {
+      const res = await confirmSessionEnrollmentCompletion(enrollmentId);
+      setActionMsg(
+        res.earningsReleased
+          ? 'تم تأكيد إتمام الحصة وتحرير الأرباح الافتراضية للمعلّم.'
+          : 'تم تسجيل تأكيدك لإتمام الحصة.'
+      );
+      await loadDashboard();
+      await refreshUser();
+    } catch (err) {
+      setActionMsg(
+        err instanceof Error ? err.message : 'تعذر تأكيد إتمام الحصة.'
+      );
     }
   };
 
@@ -302,6 +378,11 @@ export function DashboardPage() {
     badge?: number;
   }> = [
     { key: 'overview', label: isAr ? 'نظرة عامة' : 'Overview', icon: 'bi-grid' },
+    {
+      key: 'wallet',
+      label: isAr ? 'المحفظة الافتراضية' : 'Virtual Wallet',
+      icon: 'bi-wallet2',
+    },
     ...(isProvider || isAdmin
       ? [
           {
@@ -483,56 +564,93 @@ export function DashboardPage() {
               <>
                 {/* KPI Strip */}
                 {activeSection === 'overview' && (
-                  <div className="row g-3">
-                    <div className="col-6 col-xl-3">
-                      <StatCard
-                        label={isAr ? 'الدورات المسجلة' : 'Enrolled Courses'}
-                        value={data.enrollments.length}
-                        icon="bi-journal-bookmark"
-                        accent="navy"
-                      />
+                  <>
+                    <div className="row g-3">
+                      <div className="col-6 col-xl-3">
+                        <StatCard
+                          label={isAr ? 'المحفظة الافتراضية المتاحة' : 'Virtual Balance'}
+                          value={formatVirtualCredits(
+                            data.walletSummary?.availableBalance ??
+                              user.wallet?.availableBalance ??
+                              0,
+                            locale
+                          )}
+                          icon="bi-wallet2"
+                          accent="teal"
+                        />
+                      </div>
+                      <div className="col-6 col-xl-3">
+                        <StatCard
+                          label={isAr ? 'الدورات المسجلة' : 'Enrolled Courses'}
+                          value={data.enrollments.length}
+                          icon="bi-journal-bookmark"
+                          accent="navy"
+                        />
+                      </div>
+                      <div className="col-6 col-xl-3">
+                        <StatCard
+                          label={isAr ? 'المهام والعروض' : 'Tasks & Offers'}
+                          value={`${data.tasks.length} / ${data.receivedOffers.length}`}
+                          icon="bi-briefcase"
+                          accent="blue"
+                        />
+                      </div>
+                      <div className="col-6 col-xl-3">
+                        <StatCard
+                          label={
+                            isProvider
+                              ? isAr
+                                ? 'صافي الأرباح الافتراضية'
+                                : 'Net Virtual Earnings'
+                              : isAr
+                              ? 'الجلسات المؤكدة'
+                              : 'Confirmed Sessions'
+                          }
+                          value={
+                            isProvider
+                              ? formatVirtualCredits(
+                                  data.providerStats.totalNetEarnings,
+                                  locale
+                                )
+                              : confirmedUpcomingLessons.length
+                          }
+                          icon={isProvider ? 'bi-cash-stack' : 'bi-calendar-check'}
+                          accent="amber"
+                        />
+                      </div>
                     </div>
-                    <div className="col-6 col-xl-3">
-                      <StatCard
-                        label={isAr ? 'المهام والعروض' : 'Tasks & Offers'}
-                        value={`${data.tasks.length} / ${data.receivedOffers.length}`}
-                        icon="bi-briefcase"
-                        accent="blue"
-                      />
+
+                    <div className="jusoor-subcard p-3.5 flex flex-wrap items-center justify-between gap-3 bg-[#FFFBEB] border border-[#FDE68A]">
+                      <div className="text-xs text-[#78350F] space-y-0.5">
+                        <div className="font-bold">
+                          {VIRTUAL_WALLET_SHORT_DISCLAIMER_AR}
+                          {isProvider && data.walletSummary
+                            ? ` · معلّق بالضمان: ${formatVirtualCredits(
+                                data.walletSummary.heldEarningsBalance
+                              )} · محرّر: ${formatVirtualCredits(
+                                data.walletSummary.releasedEarningsTotal
+                              )}`
+                            : ''}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveSection('wallet')}
+                        className="btn-jusoor-outline px-3 py-1.5 text-xs bg-white cursor-pointer whitespace-nowrap"
+                      >
+                        فتح المحفظة الافتراضية والسجل
+                      </button>
                     </div>
-                    <div className="col-6 col-xl-3">
-                      <StatCard
-                        label={isAr ? 'الجلسات المباشرة' : 'Live Sessions'}
-                        value={
-                          isProvider
-                            ? data.teachingSessionsSummary?.totalSessions ?? 0
-                            : confirmedUpcomingLessons.length
-                        }
-                        icon="bi-calendar-check"
-                        accent="teal"
-                      />
-                    </div>
-                    <div className="col-6 col-xl-3">
-                      <StatCard
-                        label={
-                          isProvider
-                            ? isAr
-                              ? 'صافي الأرباح المسجلة'
-                              : 'Net Earnings'
-                            : isAr
-                            ? 'الشهادات المكتسبة'
-                            : 'Certificates'
-                        }
-                        value={
-                          isProvider
-                            ? `$${data.providerStats.totalNetEarnings}`
-                            : data.certificates.length
-                        }
-                        icon={isProvider ? 'bi-wallet2' : 'bi-award'}
-                        accent="amber"
-                      />
-                    </div>
-                  </div>
+                  </>
+                )}
+
+                {activeSection === 'wallet' && (
+                  <WalletPanel
+                    onWalletUpdated={async () => {
+                      await loadDashboard();
+                      await refreshUser();
+                    }}
+                  />
                 )}
 
                 {/* Provider Courses Management (Teachers, Mentors, Experts, Admins) */}
@@ -681,10 +799,9 @@ export function DashboardPage() {
                                     </span>
                                     <span>·</span>
                                     <span className="font-mono-num font-bold text-[#102A43]">
-                                      {formatCurrencyPrice(
-                                        course.price,
-                                        course.currency || 'EGP'
-                                      )}
+                                      {Number(course.price) <= 0
+                                        ? 'مجانية'
+                                        : formatVirtualCredits(course.price)}
                                     </span>
                                   </div>
                                 </div>
@@ -752,7 +869,10 @@ export function DashboardPage() {
 
                 {/* Teacher Session Manager */}
                 {showManageSessions && (
-                  <TeacherSessionManager onChanged={loadDashboard} />
+                  <TeacherSessionManager
+                    onChanged={loadDashboard}
+                    highlightedSessionId={highlightedSessionId}
+                  />
                 )}
 
                 {/* Student Individual & Group Session Bookings */}
@@ -832,8 +952,13 @@ export function DashboardPage() {
                           return (
                             <div
                               key={item.enrollmentId}
+                              data-session-id={item.sessionId}
                               data-testid={`student-lesson-row-${item.enrollmentId}`}
-                              className="py-3.5 first:pt-0 last:pb-0 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+                              className={`py-3.5 first:pt-0 last:pb-0 flex flex-col lg:flex-row lg:items-center justify-between gap-3 rounded-xl transition-all ${
+                                highlightedSessionId === item.sessionId
+                                  ? 'bg-[#F0FDFA] ring-2 ring-[#20B8A6] px-3'
+                                  : ''
+                              }`}
                             >
                               <div className="space-y-1.5">
                                 <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -872,10 +997,29 @@ export function DashboardPage() {
                                     <>
                                       <span aria-hidden="true">·</span>
                                       <span className="font-mono-num font-bold text-[#102A43]">
-                                        {formatCurrencyPrice(
-                                          item.price,
-                                          item.currency || 'EGP'
-                                        )}
+                                        {Number(item.price) <= 0
+                                          ? 'مجانية'
+                                          : formatVirtualCredits(item.price)}
+                                      </span>
+                                    </>
+                                  )}
+                                  {item.payment && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span
+                                        className={`px-2 py-0.5 rounded font-bold ${
+                                          item.payment.status === 'RELEASED'
+                                            ? 'bg-[#E8F8F5] text-[#0F766E]'
+                                            : item.payment.status === 'FROZEN'
+                                            ? 'bg-[#FEF2F2] text-[#991B1B]'
+                                            : item.payment.status === 'REFUNDED'
+                                            ? 'bg-[#EEF4FA] text-[#247BA0]'
+                                            : 'bg-[#FFFBEB] text-[#B45309]'
+                                        }`}
+                                      >
+                                        {WALLET_PAYMENT_STATUS_LABELS_AR[
+                                          item.payment.status
+                                        ] || item.payment.status}
                                       </span>
                                     </>
                                   )}
@@ -949,6 +1093,36 @@ export function DashboardPage() {
                                       دخول الجلسة
                                     </a>
                                   )}
+                                {item.enrollmentStatus === 'ACCEPTED' &&
+                                  item.payment?.status === 'HELD' && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleConfirmSessionCompletion(
+                                          item.enrollmentId
+                                        )
+                                      }
+                                      className="btn-jusoor-navy px-3 py-1.5 text-xs cursor-pointer"
+                                    >
+                                      تأكيد إتمام الحصة وتحرير الأرباح
+                                    </button>
+                                  )}
+                                {item.payment?.status === 'HELD' &&
+                                  !item.activeDispute && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setSessionDisputeTarget({
+                                          paymentId: item.payment!.id,
+                                          title: item.title,
+                                          amount: item.payment!.amount,
+                                        })
+                                      }
+                                      className="px-3 py-1.5 border border-[#FDE68A] bg-[#FFFBEB] text-[#92400E] hover:bg-[#FEF3C7] text-xs font-semibold rounded-[0.625rem] cursor-pointer"
+                                    >
+                                      فتح نزاع
+                                    </button>
+                                  )}
                                 {canCancel && (
                                   <button
                                     type="button"
@@ -958,7 +1132,7 @@ export function DashboardPage() {
                                     className="px-3 py-1.5 border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2] text-xs font-semibold rounded-[0.625rem] inline-flex items-center gap-1 cursor-pointer"
                                   >
                                     <i className="bi bi-x-circle" aria-hidden="true" />
-                                    <span>إلغاء</span>
+                                    <span>إلغاء واسترداد</span>
                                   </button>
                                 )}
                               </div>
@@ -1069,28 +1243,32 @@ export function DashboardPage() {
                       >
                         {showNotifications && (
                           <div className="jusoor-card p-4 p-sm-5 space-y-3">
-                            <h2 className="font-display text-lg font-bold text-[#102A43] flex items-center gap-2 m-0">
-                              <i className="bi bi-bell text-[#247BA0]" aria-hidden="true" />
-                              <span>أحدث الإشعارات</span>
-                            </h2>
-                            {data.notifications.length === 0 ? (
-                              <p className="text-xs text-[#64748B] m-0">
-                                لا توجد إشعارات.
-                              </p>
-                            ) : (
-                              <div className="divide-y divide-[#EDF2F7]">
-                                {data.notifications.slice(0, 5).map((n) => (
-                                  <div key={n.id} className="py-2.5 space-y-0.5">
-                                    <div className="text-xs font-bold text-[#102A43]">
-                                      {n.title}
-                                    </div>
-                                    <p className="text-xs text-[#64748B] m-0">
-                                      {n.body}
-                                    </p>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
+                            <div className="flex items-center justify-between gap-2">
+                              <h2 className="font-display text-lg font-bold text-[#102A43] flex items-center gap-2 m-0">
+                                <i className="bi bi-bell text-[#247BA0]" aria-hidden="true" />
+                                <span>أحدث الإشعارات</span>
+                              </h2>
+                              {activeSection === 'overview' &&
+                                data.notifications.length > 6 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setActiveSection('notifications')}
+                                    className="text-xs font-semibold text-[#0F766E] hover:underline cursor-pointer"
+                                  >
+                                    عرض الكل ({data.notifications.length})
+                                  </button>
+                                )}
+                            </div>
+                            <NotificationCardList
+                              compact={activeSection !== 'notifications'}
+                              notifications={
+                                activeSection === 'notifications'
+                                  ? data.notifications
+                                  : data.notifications.slice(0, 6)
+                              }
+                              onUpdated={loadDashboard}
+                              onUnavailable={(msg) => setActionMsg(msg)}
+                            />
                           </div>
                         )}
 
@@ -1169,6 +1347,19 @@ export function DashboardPage() {
               : `تم حفظ الدورة "${savedCourse.title}" كمسودة.`
           );
           await loadDashboard();
+        }}
+      />
+
+      <OpenDisputeModal
+        open={Boolean(sessionDisputeTarget)}
+        paymentId={sessionDisputeTarget?.paymentId}
+        serviceTitle={sessionDisputeTarget?.title}
+        amount={sessionDisputeTarget?.amount}
+        onClose={() => setSessionDisputeTarget(null)}
+        onDisputeOpened={async (msg) => {
+          setActionMsg(msg);
+          await loadDashboard();
+          await refreshUser();
         }}
       />
     </div>

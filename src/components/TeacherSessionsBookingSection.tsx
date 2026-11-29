@@ -2,19 +2,24 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   apiFetch,
+  confirmSessionEnrollmentCompletion,
+  createIdempotencyKey,
   SESSION_TYPE_LABELS_AR,
   SESSION_STATUS_LABELS_AR,
   ENROLLMENT_STATUS_LABELS_AR,
   DELIVERY_MODE_LABELS_AR,
   INDIVIDUAL_SLOT_STATUS_LABELS_AR,
   formatSessionDateRange,
-  formatCurrencyPrice,
+  formatVirtualCredits,
   isOfflineDeliveryMode,
+  VIRTUAL_WALLET_SHORT_DISCLAIMER_AR,
+  WALLET_PAYMENT_STATUS_LABELS_AR,
   type TeachingSessionItem,
   type TeachingSessionsPagedResponse,
   type CurriculumOverviewResponse,
 } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { OpenDisputeModal } from './wallet/OpenDisputeModal';
 import { StateBanner } from './ui/StateBanner';
 import { EmptyState } from './ui/EmptyState';
 import { LoadingSkeleton } from './ui/LoadingSkeleton';
@@ -74,7 +79,7 @@ export function TeacherSessionsBookingSection({
   showTeacherName = true,
   onBookingUpdated,
 }: TeacherSessionsBookingSectionProps) {
-  const { user, openAuthModal, locale } = useAuth();
+  const { user, openAuthModal, locale, refreshUser } = useAuth();
   const isAr = locale === 'ar';
 
   const [sessions, setSessions] = useState<TeachingSessionItem[]>([]);
@@ -121,6 +126,11 @@ export function TeacherSessionsBookingSection({
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [disputeTarget, setDisputeTarget] = useState<{
+    paymentId: number;
+    title: string;
+    amount: string;
+  } | null>(null);
 
   useEffect(() => {
     if (teacherId) return;
@@ -243,17 +253,24 @@ export function TeacherSessionsBookingSection({
     try {
       await apiFetch(`/api/teaching-sessions/${requestModalSession.id}/enroll`, {
         method: 'POST',
-        body: JSON.stringify({ notes: notes.trim() || undefined }),
+        body: JSON.stringify({
+          notes: notes.trim() || undefined,
+          idempotencyKey: createIdempotencyKey(`session-${requestModalSession.id}`),
+        }),
       });
+      const isPaid = Number(requestModalSession.price || 0) > 0;
       setRequestModalSession(null);
       setDetailModalSession(null);
       setNotes('');
       setFeedback(
         isAr
-          ? 'تم إرسال طلب الحجز بنجاح! سيقوم المعلّم بمراجعة طلبك وإشعارك فور القبول أو الرفض.'
+          ? isPaid
+            ? 'تم إرسال طلب الحجز وخصم التكلفة من محفظتك الافتراضية إلى الضمان لحين قبول المعلّم وإتمام الجلسة.'
+            : 'تم إرسال طلب الحجز بنجاح! سيقوم المعلّم بمراجعة طلبك وإشعارك فور القبول أو الرفض.'
           : 'Booking request submitted! The teacher will review your request shortly.'
       );
       await loadSessions();
+      await refreshUser();
       onBookingUpdated?.();
     } catch (err) {
       setError(
@@ -272,16 +289,22 @@ export function TeacherSessionsBookingSection({
     setError(null);
     setFeedback(null);
     try {
-      await apiFetch(`/api/session-enrollments/${enrollmentId}/cancel`, {
-        method: 'POST',
-        body: JSON.stringify({}),
-      });
+      const res = await apiFetch<{ refunded?: boolean }>(
+        `/api/session-enrollments/${enrollmentId}/cancel`,
+        {
+          method: 'POST',
+          body: JSON.stringify({}),
+        }
+      );
       setFeedback(
         isAr
-          ? 'تم إلغاء الطلب وتحديث المقاعد المتاحة.'
+          ? res.refunded
+            ? 'تم إلغاء الطلب واسترداد المبلغ الافتراضي بالكامل إلى محفظتك.'
+            : 'تم إلغاء الطلب وتحديث المقاعد المتاحة.'
           : 'Booking request cancelled and seats updated.'
       );
       await loadSessions();
+      await refreshUser();
       onBookingUpdated?.();
     } catch (err) {
       setError(
@@ -290,6 +313,26 @@ export function TeacherSessionsBookingSection({
           : isAr
           ? 'تعذر إلغاء الطلب.'
           : 'Could not cancel booking request.'
+      );
+    }
+  };
+
+  const handleConfirmEnrollmentCompletion = async (enrollmentId: number) => {
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await confirmSessionEnrollmentCompletion(enrollmentId);
+      setFeedback(
+        res.earningsReleased
+          ? 'تم تأكيد إتمام الجلسة وتحرير الأرباح الافتراضية للمعلّم.'
+          : 'تم تسجيل تأكيد إتمام الجلسة.'
+      );
+      await loadSessions();
+      await refreshUser();
+      onBookingUpdated?.();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'تعذر تأكيد إتمام الجلسة.'
       );
     }
   };
@@ -737,11 +780,11 @@ export function TeacherSessionsBookingSection({
                         </div>
 
                         <span className="font-mono-num font-bold text-sm text-[#102A43]">
-                          {formatCurrencyPrice(
-                            s.price,
-                            s.currency,
-                            isAr ? 'ar' : 'en'
-                          )}
+                          {Number(s.price) <= 0
+                            ? isAr
+                              ? 'مجانية'
+                              : 'Free'
+                            : formatVirtualCredits(s.price, isAr ? 'ar' : 'en')}
                         </span>
                       </div>
 
@@ -885,6 +928,20 @@ export function TeacherSessionsBookingSection({
                             {ENROLLMENT_STATUS_LABELS_AR[myEnr.status] ||
                               myEnr.status}
                           </span>
+                          {myEnr.payment && (
+                            <span
+                              className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                                myEnr.payment.status === 'RELEASED'
+                                  ? 'bg-[#E8F8F5] text-[#0F766E]'
+                                  : myEnr.payment.status === 'FROZEN'
+                                  ? 'bg-[#FEF2F2] text-[#991B1B]'
+                                  : 'bg-[#FFFBEB] text-[#B45309]'
+                              }`}
+                            >
+                              {WALLET_PAYMENT_STATUS_LABELS_AR[myEnr.payment.status] ||
+                                myEnr.payment.status}
+                            </span>
+                          )}
                           {myEnr.status === 'ACCEPTED' && s.meetingUrl && (
                             <a
                               href={s.meetingUrl}
@@ -895,6 +952,34 @@ export function TeacherSessionsBookingSection({
                               {isAr ? 'رابط الجلسة' : 'Join Link'}
                             </a>
                           )}
+                          {myEnr.status === 'ACCEPTED' &&
+                            myEnr.payment?.status === 'HELD' && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleConfirmEnrollmentCompletion(myEnr.id)
+                                }
+                                className="btn-jusoor-navy px-3 py-1.5 text-xs cursor-pointer"
+                              >
+                                تأكيد إتمام الجلسة وتحرير الأرباح
+                              </button>
+                            )}
+                          {myEnr.payment?.status === 'HELD' &&
+                            !myEnr.activeDispute && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDisputeTarget({
+                                    paymentId: myEnr.payment!.id,
+                                    title: s.title,
+                                    amount: myEnr.payment!.amount,
+                                  })
+                                }
+                                className="px-2.5 py-1.5 border border-[#FDE68A] bg-[#FFFBEB] text-[#92400E] text-xs font-semibold rounded-lg cursor-pointer"
+                              >
+                                فتح نزاع
+                              </button>
+                            )}
                           {canCancel && (
                             <button
                               type="button"
@@ -902,7 +987,7 @@ export function TeacherSessionsBookingSection({
                               className="px-3 py-1.5 border border-[#FECACA] text-[#991B1B] hover:bg-[#FEF2F2] text-xs font-semibold rounded-lg inline-flex items-center gap-1 cursor-pointer"
                             >
                               <i className="bi bi-x-circle" aria-hidden="true" />
-                              <span>{isAr ? 'إلغاء' : 'Cancel'}</span>
+                              <span>{isAr ? 'إلغاء واسترداد' : 'Cancel'}</span>
                             </button>
                           )}
                         </div>
@@ -1035,11 +1120,14 @@ export function TeacherSessionsBookingSection({
               <div className="col-12 col-sm-6">
                 <dt className="text-[#64748B]">{isAr ? 'السعر' : 'Price'}</dt>
                 <dd className="font-mono-num font-bold text-[#0F766E] mt-0.5 mb-0">
-                  {formatCurrencyPrice(
-                    detailModalSession.price,
-                    detailModalSession.currency,
-                    isAr ? 'ar' : 'en'
-                  )}
+                  {Number(detailModalSession.price) <= 0
+                    ? isAr
+                      ? 'مجانية'
+                      : 'Free'
+                    : formatVirtualCredits(
+                        detailModalSession.price,
+                        isAr ? 'ar' : 'en'
+                      )}
                 </dd>
               </div>
               {detailModalSession.subjectNameAr && (
@@ -1220,17 +1308,33 @@ export function TeacherSessionsBookingSection({
                     </dd>
                   </div>
                 )}
-              <div className="col-12 pt-2 border-t border-[#DCE5F0] flex items-center justify-between">
-                <span className="text-[#64748B]">
-                  {isAr ? 'السعر المحدد' : 'Session Price'}
-                </span>
-                <span className="font-mono-num font-bold text-sm text-[#0F766E]">
-                  {formatCurrencyPrice(
-                    requestModalSession.price,
-                    requestModalSession.currency,
-                    isAr ? 'ar' : 'en'
-                  )}
-                </span>
+              <div className="col-12 pt-2 border-t border-[#DCE5F0] space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-[#64748B]">
+                    {isAr ? 'السعر المحدد' : 'Session Price'}
+                  </span>
+                  <span className="font-mono-num font-bold text-sm text-[#0F766E]">
+                    {Number(requestModalSession.price) <= 0
+                      ? isAr
+                        ? 'مجانية'
+                        : 'Free'
+                      : formatVirtualCredits(
+                          requestModalSession.price,
+                          isAr ? 'ar' : 'en'
+                        )}
+                  </span>
+                </div>
+                {Number(requestModalSession.price || 0) > 0 && (
+                  <div className="text-[11px] text-[#64748B] flex flex-wrap items-center justify-between gap-1">
+                    <span>{VIRTUAL_WALLET_SHORT_DISCLAIMER_AR}</span>
+                    {user?.wallet && (
+                      <span className="font-mono-num font-bold text-[#102A43]">
+                        رصيدك المتاح:{' '}
+                        {formatVirtualCredits(user.wallet.availableBalance)}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             </dl>
 
@@ -1278,6 +1382,20 @@ export function TeacherSessionsBookingSection({
           </div>
         </div>
       )}
+
+      <OpenDisputeModal
+        open={Boolean(disputeTarget)}
+        paymentId={disputeTarget?.paymentId}
+        serviceTitle={disputeTarget?.title}
+        amount={disputeTarget?.amount}
+        onClose={() => setDisputeTarget(null)}
+        onDisputeOpened={async (msg) => {
+          setFeedback(msg);
+          await loadSessions();
+          await refreshUser();
+          onBookingUpdated?.();
+        }}
+      />
     </section>
   );
 }

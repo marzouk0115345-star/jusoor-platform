@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { eq, and, desc, asc, or, gt, sql } from 'drizzle-orm';
+import { eq, and, desc, asc, or, gt, sql, inArray } from 'drizzle-orm';
 import { db } from '../../db/index.ts';
 import {
   users,
@@ -10,9 +10,10 @@ import {
   sessions,
   teachingSessions,
   payments,
-  earnings,
+  disputes,
   notifications,
-  platformSettings,
+  conversations,
+  conversationMembers,
 } from '../../db/schema.ts';
 import {
   requireAuth,
@@ -21,10 +22,17 @@ import {
   type AuthRequest,
 } from '../auth.ts';
 import {
-  calculateCommissionAndNet,
   validateAvailabilitySlot,
   mapBookingStatusToSessionStatus,
 } from '../../lib/domain.ts';
+import { canRefundBeforeExecution } from '../../lib/walletDomain.ts';
+import {
+  executeServicePurchaseTx,
+  findPaymentByEntityTx,
+  markServiceDeliveryTx,
+  refundPurchaseTx,
+  releasePaymentEarningsTx,
+} from '../services/walletService.ts';
 
 const router = Router();
 
@@ -198,7 +206,7 @@ router.get('/bookings', requireAuth, async (req: AuthRequest, res) => {
 
     const enriched = await Promise.all(
       rows.map(async (b) => {
-        const [[student], [provider], [sess]] = await Promise.all([
+        const [[student], [provider], [sess], pay] = await Promise.all([
           db
             .select({ id: users.id, fullName: users.fullName })
             .from(users)
@@ -214,12 +222,23 @@ router.get('/bookings', requireAuth, async (req: AuthRequest, res) => {
             .from(sessions)
             .where(eq(sessions.bookingId, b.id))
             .limit(1),
+          findPaymentByEntityTx(db, 'BOOKING', b.id),
         ]);
+        const [activeDispute] = pay
+          ? await db
+              .select()
+              .from(disputes)
+              .where(eq(disputes.paymentId, pay.id))
+              .orderBy(desc(disputes.id))
+              .limit(1)
+          : [null];
         return {
           ...b,
           studentName: student?.fullName || 'طالب',
           providerName: provider?.fullName || 'مقدّم خدمة',
           session: sess || null,
+          payment: pay || null,
+          activeDispute: activeDispute || null,
         };
       })
     );
@@ -237,6 +256,7 @@ router.post('/bookings', requireAuth, async (req: AuthRequest, res) => {
       availabilityId: z.number().int().positive(),
       topic: z.string().min(4, 'موضوع الجلسة مطلوب'),
       notes: z.string().max(1000).optional(),
+      idempotencyKey: z.string().trim().min(4).max(120).optional(),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -245,18 +265,42 @@ router.post('/bookings', requireAuth, async (req: AuthRequest, res) => {
       });
     }
 
-    const { availabilityId, topic, notes } = parsed.data;
-
-    const [commissionSetting] = await db
-      .select()
-      .from(platformSettings)
-      .where(eq(platformSettings.key, 'commission_rate_percent'))
-      .limit(1);
-    const commissionRate = commissionSetting
-      ? Number(commissionSetting.value)
-      : 10;
+    const { availabilityId, topic, notes, idempotencyKey } = parsed.data;
 
     const bookingResult = await db.transaction(async (tx) => {
+      if (idempotencyKey) {
+        const [existingPay] = await tx
+          .select()
+          .from(payments)
+          .where(eq(payments.idempotencyKey, idempotencyKey))
+          .limit(1);
+        if (existingPay) {
+          if (existingPay.payerUserId !== req.authUser!.id) {
+            throw new Error('IDEMPOTENCY_KEY_CONFLICT');
+          }
+          const [existingBooking] = await tx
+            .select()
+            .from(bookings)
+            .where(eq(bookings.id, existingPay.entityId))
+            .limit(1);
+          const [existingSess] = existingBooking
+            ? await tx
+                .select()
+                .from(sessions)
+                .where(eq(sessions.bookingId, existingBooking.id))
+                .limit(1)
+            : [null];
+          if (existingBooking) {
+            return {
+              booking: existingBooking,
+              session: existingSess || null,
+              payment: existingPay,
+              idempotentReplay: true,
+            };
+          }
+        }
+      }
+
       // Atomic slot lock to prevent double booking
       const claimedSlots = await tx
         .update(availability)
@@ -290,10 +334,6 @@ router.post('/bookings', requireAuth, async (req: AuthRequest, res) => {
         .limit(1);
 
       const priceNum = pp ? Number(pp.hourlyRate) : 30;
-      const { gross, commission, net } = calculateCommissionAndNet(
-        priceNum,
-        commissionRate
-      );
 
       const [newBooking] = await tx
         .insert(bookings)
@@ -306,7 +346,8 @@ router.post('/bookings', requireAuth, async (req: AuthRequest, res) => {
           notes: notes?.trim() || null,
           scheduledStart: `${slot.slotDate} ${slot.startTime}`,
           scheduledEnd: `${slot.slotDate} ${slot.endTime}`,
-          price: gross.toFixed(2),
+          price: priceNum.toFixed(2),
+          currency: 'EGP',
           status: 'PENDING',
           isDemo: false,
         })
@@ -321,33 +362,19 @@ router.post('/bookings', requireAuth, async (req: AuthRequest, res) => {
         })
         .returning();
 
-      const [pay] = await tx
-        .insert(payments)
-        .values({
-          payerUserId: req.authUser!.id,
-          payeeUserId: slot.providerUserId,
-          entityType: 'BOOKING',
-          entityId: newBooking.id,
-          amount: gross.toFixed(2),
-          commissionAmount: commission.toFixed(2),
-          netAmount: net.toFixed(2),
-          paymentMode: process.env.PAYMENT_PROVIDER_KEY
-            ? 'GATEWAY_LIVE'
-            : 'SANDBOX_PENDING',
-          status: process.env.PAYMENT_PROVIDER_KEY
-            ? 'PENDING'
-            : 'PENDING_SETUP',
-          paymentReference: `JSR-BKG-${Date.now()}-${newBooking.id}`,
-        })
-        .returning();
-
-      await tx.insert(earnings).values({
+      const purchase = await executeServicePurchaseTx(tx, {
+        buyerUserId: req.authUser!.id,
         providerUserId: slot.providerUserId,
-        paymentId: pay.id,
-        grossAmount: gross.toFixed(2),
-        commissionAmount: commission.toFixed(2),
-        netAmount: net.toFixed(2),
-        status: 'PENDING',
+        serviceType: 'BOOKING',
+        entityType: 'BOOKING',
+        entityId: newBooking.id,
+        serviceTitle: `حجز جلسة (${slot.serviceType}): ${topic.trim()}`,
+        amount: priceNum,
+        idempotencyKey: idempotencyKey || null,
+        metadata: {
+          availabilityId: slot.id,
+          scheduledStart: `${slot.slotDate} ${slot.startTime}`,
+        },
       });
 
       await tx.insert(notifications).values({
@@ -355,21 +382,44 @@ router.post('/bookings', requireAuth, async (req: AuthRequest, res) => {
         type: 'BOOKING',
         title: 'طلب حجز جلسة جديد',
         body: `حجز ${req.authUser!.fullName} جلسة (${slot.serviceType}) بتاريخ ${slot.slotDate} الساعة ${slot.startTime}.`,
-        linkUrl: '/bookings',
+        linkUrl: `/providers?focus=bookings&bookingId=${newBooking.id}`,
+        relatedEntityType: 'BOOKING',
+        relatedEntityId: newBooking.id,
+        senderUserId: req.authUser!.id,
+        bookingId: newBooking.id,
       });
 
-      return { booking: newBooking, session: sess };
+      return {
+        booking: newBooking,
+        session: sess,
+        payment: purchase.payment,
+        idempotentReplay: purchase.idempotentReplay,
+      };
     });
 
-    res.status(201).json(bookingResult);
+    res.status(bookingResult.idempotentReplay ? 200 : 201).json(bookingResult);
   } catch (error: unknown) {
-    if (error instanceof Error && error.message === 'SLOT_UNAVAILABLE') {
-      return res
-        .status(409)
-        .json({ error: 'عذراً، هذا الموعد غير متاح أو تم حجزه للتو.' });
-    }
-    if (error instanceof Error && error.message === 'CANNOT_BOOK_SELF') {
-      return res.status(400).json({ error: 'لا يمكنك حجز موعد مع نفسك.' });
+    if (error instanceof Error) {
+      if (error.message === 'SLOT_UNAVAILABLE') {
+        return res
+          .status(409)
+          .json({ error: 'عذراً، هذا الموعد غير متاح أو تم حجزه للتو.' });
+      }
+      if (error.message === 'CANNOT_BOOK_SELF' || error.message === 'CANNOT_PURCHASE_SELF') {
+        return res.status(400).json({ error: 'لا يمكنك حجز موعد مع نفسك.' });
+      }
+      if (error.message === 'INSUFFICIENT_WALLET_BALANCE') {
+        return res.status(400).json({
+          error: 'الرصيد المتاح في محفظتك الافتراضية غير كافٍ لإتمام هذا الحجز.',
+          code: 'INSUFFICIENT_WALLET_BALANCE',
+        });
+      }
+      if (error.message === 'BUYER_WALLET_FROZEN') {
+        return res.status(403).json({ error: 'محفظتك الافتراضية مجمّدة حالياً.' });
+      }
+      if (error.message === 'IDEMPOTENCY_KEY_CONFLICT') {
+        return res.status(409).json({ error: 'مفتاح منع التكرار مستخدم لعملية أخرى.' });
+      }
     }
     console.error('Create booking error:', error);
     res.status(500).json({ error: 'تعذر إتمام الحجز.' });
@@ -399,10 +449,10 @@ router.patch('/bookings/:id/status', requireAuth, async (req: AuthRequest, res) 
     }
 
     const uid = req.authUser!.id;
-    const isParticipant =
-      bookingRow.studentUserId === uid ||
-      bookingRow.providerUserId === uid ||
-      req.authUser!.roles.includes('ADMIN');
+    const isAdmin = req.authUser!.roles.includes('ADMIN');
+    const isStudent = bookingRow.studentUserId === uid;
+    const isProvider = bookingRow.providerUserId === uid;
+    const isParticipant = isStudent || isProvider || isAdmin;
 
     if (!isParticipant) {
       return res.status(403).json({ error: 'غير مصرح بإدارة هذا الحجز.' });
@@ -410,20 +460,181 @@ router.patch('/bookings/:id/status', requireAuth, async (req: AuthRequest, res) 
 
     if (
       parsed.data.status === 'CONFIRMED' &&
-      bookingRow.providerUserId !== uid &&
-      !req.authUser!.roles.includes('ADMIN')
+      !isProvider &&
+      !isAdmin
     ) {
       return res
         .status(403)
         .json({ error: 'فقط مقدّم الخدمة يمكنه تأكيد الحجز.' });
     }
 
-    const updated = await db.transaction(async (tx) => {
-      if (parsed.data.status === 'CANCELLED' && bookingRow.availabilityId) {
+    const result = await db.transaction(async (tx) => {
+      const now = new Date();
+
+      if (parsed.data.status === 'CANCELLED') {
+        if (bookingRow.status === 'CANCELLED') {
+          throw new Error('ALREADY_CANCELLED');
+        }
+        const refundCheck = canRefundBeforeExecution({
+          serviceType: 'BOOKING',
+          serviceStatus: bookingRow.status,
+          sessionStartTime: bookingRow.scheduledStart,
+          now,
+        });
+        if (!refundCheck.allowed && refundCheck.requiresDispute && !isAdmin) {
+          throw new Error(`REQUIRES_DISPUTE:${refundCheck.reason}`);
+        }
+        if (!refundCheck.allowed && !isAdmin) {
+          throw new Error(`RULE:${refundCheck.reason}`);
+        }
+
+        if (bookingRow.availabilityId) {
+          await tx
+            .update(availability)
+            .set({ isBooked: false })
+            .where(eq(availability.id, bookingRow.availabilityId));
+        }
+
+        const [row] = await tx
+          .update(bookings)
+          .set({
+            status: 'CANCELLED',
+            cancellationReason: parsed.data.cancellationReason || null,
+            updatedAt: now,
+          })
+          .where(eq(bookings.id, bookingId))
+          .returning();
+
         await tx
-          .update(availability)
-          .set({ isBooked: false })
-          .where(eq(availability.id, bookingRow.availabilityId));
+          .update(sessions)
+          .set({ status: 'CANCELLED' })
+          .where(eq(sessions.bookingId, bookingId));
+
+        const refundRes = await refundPurchaseTx(tx, {
+          entityType: 'BOOKING',
+          entityId: bookingId,
+          actorUserId: uid,
+          reason:
+            parsed.data.cancellationReason || 'استرداد كامل لإلغاء الحجز قبل موعد الجلسة',
+          now,
+        });
+
+        const recipientId = isStudent ? bookingRow.providerUserId : bookingRow.studentUserId;
+        if (recipientId && recipientId !== uid) {
+          await tx.insert(notifications).values({
+            userId: recipientId,
+            type: 'APPOINTMENT_CANCELLED',
+            title: 'تم إلغاء حجز الجلسة',
+            body: `تغيرت حالة جلسة "${row.topic}" (${row.scheduledStart}) إلى ملغى.`,
+            linkUrl: `/providers?focus=bookings&bookingId=${bookingId}`,
+            relatedEntityType: 'BOOKING',
+            relatedEntityId: bookingId,
+            senderUserId: uid,
+            bookingId,
+          });
+        }
+
+        return {
+          booking: row,
+          payment: refundRes.payment,
+          refunded: refundRes.refunded,
+        };
+      }
+
+      if (parsed.data.status === 'COMPLETED') {
+        if (bookingRow.status === 'CANCELLED') {
+          throw new Error('RULE:لا يمكن إنهاء حجز ملغى.');
+        }
+
+        // Provider alone cannot unilaterally release escrow; marks delivered & starts 7-day window
+        if (isProvider && !isStudent && !isAdmin) {
+          const nextStatus =
+            bookingRow.status === 'PENDING' ? 'CONFIRMED' : bookingRow.status;
+          const [row] = await tx
+            .update(bookings)
+            .set({
+              status: nextStatus,
+              providerMarkedDelivered: true,
+              deliveredAt: bookingRow.deliveredAt ?? now,
+              updatedAt: now,
+            })
+            .where(eq(bookings.id, bookingId))
+            .returning();
+
+          const pay = await markServiceDeliveryTx(tx, {
+            entityType: 'BOOKING',
+            entityId: bookingId,
+            now,
+          });
+
+          await tx.insert(notifications).values({
+            userId: bookingRow.studentUserId,
+            type: 'BOOKING',
+            title: 'يرجى تأكيد إتمام الجلسة المحجوزة',
+            body: `أفاد مقدّم الخدمة بإتمام جلسة "${row.topic}". يمكنك تأكيد الإتمام الآن لتحرير مستحقاته أو سيتم التحرير تلقائياً بعد 7 أيام ما لم يُفتح نزاع.`,
+            linkUrl: `/providers?focus=bookings&bookingId=${bookingId}`,
+            relatedEntityType: 'BOOKING',
+            relatedEntityId: bookingId,
+            senderUserId: uid,
+            bookingId,
+          });
+
+          return {
+            booking: row,
+            payment: pay,
+            deliveryMarked: true,
+            requiresStudentConfirmation: true,
+          };
+        }
+
+        // Student or Admin confirmation releases held earnings immediately
+        const [row] = await tx
+          .update(bookings)
+          .set({
+            status: 'COMPLETED',
+            providerMarkedDelivered: true,
+            deliveredAt: bookingRow.deliveredAt ?? now,
+            completedAt: bookingRow.completedAt ?? now,
+            updatedAt: now,
+          })
+          .where(eq(bookings.id, bookingId))
+          .returning();
+
+        await tx
+          .update(sessions)
+          .set({ status: 'COMPLETED', endedAt: now })
+          .where(eq(sessions.bookingId, bookingId));
+
+        const rel = await releasePaymentEarningsTx(tx, {
+          entityType: 'BOOKING',
+          entityId: bookingId,
+          actorUserId: uid,
+          reason: isAdmin
+            ? 'اعتماد إداري لإتمام الجلسة وتحرير الأرباح'
+            : 'تأكيد الطالب إتمام الجلسة المحجوزة',
+          now,
+        });
+
+        const recipientId = isStudent ? bookingRow.providerUserId : bookingRow.studentUserId;
+        if (recipientId && recipientId !== uid) {
+          await tx.insert(notifications).values({
+            userId: recipientId,
+            type: 'BOOKING',
+            title: 'اكتملت الجلسة المحجوزة وتم تأكيدها',
+            body: `تم تأكيد إتمام جلسة "${row.topic}" (${row.scheduledStart}).`,
+            linkUrl: `/providers?focus=bookings&bookingId=${bookingId}`,
+            relatedEntityType: 'BOOKING',
+            relatedEntityId: bookingId,
+            senderUserId: uid,
+            bookingId,
+          });
+        }
+
+        return {
+          booking: row,
+          payment: rel.payment,
+          earningsReleased: rel.released,
+        };
       }
 
       let schedulePatch: Partial<typeof bookings.$inferInsert> = {};
@@ -464,7 +675,7 @@ router.patch('/bookings/:id/status', requireAuth, async (req: AuthRequest, res) 
           status: parsed.data.status,
           cancellationReason: parsed.data.cancellationReason || null,
           ...schedulePatch,
-          updatedAt: new Date(),
+          updatedAt: now,
         })
         .where(eq(bookings.id, bookingId))
         .returning();
@@ -472,22 +683,167 @@ router.patch('/bookings/:id/status', requireAuth, async (req: AuthRequest, res) 
       const nextSessionStatus = mapBookingStatusToSessionStatus(parsed.data.status);
       await tx
         .update(sessions)
-        .set({
-          status: nextSessionStatus,
-          ...(nextSessionStatus === 'COMPLETED' ? { endedAt: new Date() } : {}),
-        })
+        .set({ status: nextSessionStatus })
         .where(eq(sessions.bookingId, bookingId));
 
-      return row;
+      const recipientId = isStudent ? bookingRow.providerUserId : bookingRow.studentUserId;
+      if (recipientId && recipientId !== uid) {
+        const statusTypeMap: Record<string, string> = {
+          CONFIRMED: 'APPOINTMENT_CONFIRMED',
+          RESCHEDULED: 'BOOKING',
+        };
+        const statusTitleMap: Record<string, string> = {
+          CONFIRMED: 'تم تأكيد حجز الجلسة',
+          RESCHEDULED: 'تم إعادة جدولة الحجز',
+        };
+        await tx.insert(notifications).values({
+          userId: recipientId,
+          type: statusTypeMap[parsed.data.status] || 'BOOKING',
+          title: statusTitleMap[parsed.data.status] || 'تحديث حالة الحجز',
+          body: `تغيرت حالة جلسة "${row.topic}" (${row.scheduledStart}).`,
+          linkUrl: `/providers?focus=bookings&bookingId=${bookingId}`,
+          relatedEntityType: 'BOOKING',
+          relatedEntityId: bookingId,
+          senderUserId: uid,
+          bookingId,
+        });
+      }
+
+      return { booking: row };
     });
 
-    res.json({ booking: updated });
+    res.json(result);
   } catch (error: unknown) {
-    if (error instanceof Error && error.message === 'NEW_SLOT_UNAVAILABLE') {
-      return res.status(409).json({ error: 'الموعد الجديد المختار غير متاح.' });
+    if (error instanceof Error) {
+      if (error.message === 'NEW_SLOT_UNAVAILABLE') {
+        return res.status(409).json({ error: 'الموعد الجديد المختار غير متاح.' });
+      }
+      if (error.message === 'ALREADY_CANCELLED' || error.message === 'ALREADY_REFUNDED') {
+        return res.status(409).json({ error: 'تم إلغاء هذا الحجز واسترداده مسبقاً.' });
+      }
+      if (error.message === 'DISPUTE_BLOCKS_RELEASE') {
+        return res.status(409).json({
+          error: 'يوجد نزاع مفتوح يمنع تحرير الأرباح حتى تحسمه الإدارة.',
+        });
+      }
+      if (error.message === 'DISPUTE_BLOCKS_DIRECT_REFUND') {
+        return res.status(409).json({
+          error: 'هذا الحجز قيد نزاع مجمّد ولا يمكن استرداده مباشرة؛ يتم الحسم عبر الإدارة.',
+          requiresDispute: true,
+        });
+      }
+      if (error.message === 'CANNOT_REFUND_RELEASED_PAYMENT') {
+        return res.status(409).json({
+          error: 'تم تحرير مستحقات هذا الحجز بالفعل ولا يمكن الاسترداد المباشر.',
+          requiresDispute: true,
+        });
+      }
+      if (error.message.startsWith('REQUIRES_DISPUTE:')) {
+        return res.status(400).json({
+          error: error.message.slice('REQUIRES_DISPUTE:'.length),
+          requiresDispute: true,
+        });
+      }
+      if (error.message.startsWith('RULE:')) {
+        return res.status(400).json({ error: error.message.slice(5) });
+      }
     }
     console.error('Update booking status error:', error);
     res.status(500).json({ error: 'تعذر تحديث حالة الحجز.' });
+  }
+});
+
+router.post('/bookings/:id/conversation', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const bookingId = Number(req.params.id);
+    if (!Number.isInteger(bookingId) || bookingId <= 0) {
+      return res.status(400).json({ error: 'معرف الحجز غير صالح.' });
+    }
+
+    const [bookingRow] = await db
+      .select()
+      .from(bookings)
+      .where(eq(bookings.id, bookingId))
+      .limit(1);
+
+    if (!bookingRow) {
+      return res.status(404).json({ error: 'الحجز غير موجود.' });
+    }
+
+    const callerId = req.authUser!.id;
+    const isAdmin = req.authUser!.roles.includes('ADMIN');
+    if (
+      callerId !== bookingRow.studentUserId &&
+      callerId !== bookingRow.providerUserId &&
+      !isAdmin
+    ) {
+      return res.status(403).json({
+        error: 'غير مصرح لك بفتح محادثة لهذا الحجز.',
+      });
+    }
+
+    const existingConvs = await db
+      .select()
+      .from(conversations)
+      .where(eq(conversations.bookingId, bookingId))
+      .orderBy(desc(conversations.updatedAt), desc(conversations.id));
+
+    if (existingConvs.length > 0) {
+      const memberRows = await db
+        .select({
+          conversationId: conversationMembers.conversationId,
+          userId: conversationMembers.userId,
+        })
+        .from(conversationMembers)
+        .where(
+          inArray(
+            conversationMembers.conversationId,
+            existingConvs.map((c) => c.id)
+          )
+        );
+      for (const candidate of existingConvs) {
+        const ids = memberRows
+          .filter((m) => m.conversationId === candidate.id)
+          .map((m) => m.userId);
+        if (
+          ids.includes(bookingRow.studentUserId) &&
+          ids.includes(bookingRow.providerUserId)
+        ) {
+          return res.json({ conversation: candidate, reused: true });
+        }
+      }
+    }
+
+    const created = await db.transaction(async (tx) => {
+      const [conv] = await tx
+        .insert(conversations)
+        .values({
+          subject: `جلسة: ${bookingRow.topic}`,
+          bookingId,
+        })
+        .returning();
+
+      const now = new Date();
+      await tx.insert(conversationMembers).values([
+        {
+          conversationId: conv.id,
+          userId: bookingRow.studentUserId,
+          lastReadAt: callerId === bookingRow.studentUserId ? now : null,
+        },
+        {
+          conversationId: conv.id,
+          userId: bookingRow.providerUserId,
+          lastReadAt: callerId === bookingRow.providerUserId ? now : null,
+        },
+      ]);
+
+      return conv;
+    });
+
+    res.status(201).json({ conversation: created, reused: false });
+  } catch (error) {
+    console.error('Open booking conversation error:', error);
+    res.status(500).json({ error: 'تعذر فتح محادثة الحجز.' });
   }
 });
 

@@ -818,4 +818,334 @@ test('Arabic lesson ordinals, lesson reordering, and course publish readiness wo
   assert.equal(validPublish.valid, true);
 });
 
+import {
+  MAX_TASK_ATTACHMENT_BYTES,
+  MAX_TASK_ATTACHMENTS_COUNT,
+  validateTaskAttachmentMeta,
+  detectTaskAttachmentSignature,
+  formatFileSizeAr,
+  isPreviewableTaskAttachment,
+  getTaskAttachmentPreviewKind,
+  getTaskAttachmentVisualInfo,
+  canUserAccessTaskAttachments,
+  canUserManageTaskAttachments,
+} from './domain.ts';
+
+test('task attachment validation enforces allowed educational types, executable blocking, size, and count limits', () => {
+  assert.equal(
+    validateTaskAttachmentMeta({
+      fileName: 'ملخص-درس-الرياضيات.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 256_000,
+    }).valid,
+    true
+  );
+  assert.equal(
+    validateTaskAttachmentMeta({
+      fileName: 'worksheet.docx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      sizeBytes: 128_000,
+    }).valid,
+    true
+  );
+  assert.equal(
+    validateTaskAttachmentMeta({
+      fileName: 'slides.pptx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      sizeBytes: 512_000,
+    }).valid,
+    true
+  );
+  assert.equal(
+    validateTaskAttachmentMeta({
+      fileName: 'notes.txt',
+      mimeType: 'text/plain',
+      sizeBytes: 1024,
+    }).valid,
+    true
+  );
+  assert.equal(
+    validateTaskAttachmentMeta({
+      fileName: 'archive.zip',
+      mimeType: 'application/zip',
+      sizeBytes: 2048,
+    }).valid,
+    true
+  );
+
+  // Blocked executables / scripts
+  for (const badName of ['payload.exe', 'script.js', 'shell.sh', 'page.html', 'vector.svg', 'run.bat']) {
+    assert.equal(
+      validateTaskAttachmentMeta({
+        fileName: badName,
+        sizeBytes: 1024,
+      }).valid,
+      false,
+      `${badName} must be rejected`
+    );
+  }
+
+  // Oversized file & count cap
+  assert.equal(
+    validateTaskAttachmentMeta({
+      fileName: 'huge.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: MAX_TASK_ATTACHMENT_BYTES + 1,
+    }).valid,
+    false
+  );
+  assert.equal(
+    validateTaskAttachmentMeta({
+      fileName: 'extra.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 1024,
+      existingCount: MAX_TASK_ATTACHMENTS_COUNT,
+    }).valid,
+    false
+  );
+});
+
+test('task attachment magic-byte signature verification detects spoofed executables and validates real files', () => {
+  const pdfBytes = new TextEncoder().encode('%PDF-1.7\n1 0 obj\n<<>>\nendobj\n');
+  assert.equal(detectTaskAttachmentSignature(pdfBytes, 'pdf').valid, true);
+
+  const zipBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00]);
+  assert.equal(detectTaskAttachmentSignature(zipBytes, 'docx').valid, true);
+  assert.equal(detectTaskAttachmentSignature(zipBytes, 'zip').valid, true);
+
+  const exeDisguisedAsPdf = new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00]);
+  assert.equal(detectTaskAttachmentSignature(exeDisguisedAsPdf, 'pdf').valid, false);
+  assert.equal(detectTaskAttachmentSignature(exeDisguisedAsPdf, 'txt').valid, false);
+
+  const txtBytes = new TextEncoder().encode('ملخص الدرس الأول: المتغيرات والدوال');
+  assert.equal(detectTaskAttachmentSignature(txtBytes, 'txt').valid, true);
+});
+
+test('task attachment formatting, preview detection, and access permissions enforce task visibility rules', () => {
+  assert.equal(formatFileSizeAr(500), '500 بايت');
+  assert.equal(formatFileSizeAr(2048), '2.0 كيلوبايت');
+  assert.equal(formatFileSizeAr(2 * 1024 * 1024), '2.00 ميجابايت');
+
+  assert.equal(isPreviewableTaskAttachment('pdf', 'application/pdf'), true);
+  assert.equal(getTaskAttachmentPreviewKind('png', 'image/png'), 'image');
+  assert.equal(getTaskAttachmentPreviewKind('txt', 'text/plain'), 'text');
+  assert.equal(isPreviewableTaskAttachment('zip', 'application/zip'), false);
+  assert.equal(getTaskAttachmentVisualInfo('docx').badgeText, 'DOCX');
+
+  // Unauthenticated cannot download/access private endpoints
+  assert.equal(
+    canUserAccessTaskAttachments({
+      isAuthenticated: false,
+      isAdmin: false,
+      callerUserId: null,
+      callerRoles: [],
+      taskOwnerUserId: 10,
+      taskOwnerStatus: 'ACTIVE',
+      taskStatus: 'OPEN',
+      isOfferedOrAcceptedTeacher: false,
+    }),
+    false
+  );
+
+  // Teacher can inspect attachments on OPEN task before submitting offer
+  assert.equal(
+    canUserAccessTaskAttachments({
+      isAuthenticated: true,
+      isAdmin: false,
+      callerUserId: 25,
+      callerRoles: ['TEACHER'],
+      taskOwnerUserId: 10,
+      taskOwnerStatus: 'ACTIVE',
+      taskStatus: 'OPEN',
+      isOfferedOrAcceptedTeacher: false,
+    }),
+    true
+  );
+
+  // Unrelated student cannot download another student's task attachments
+  assert.equal(
+    canUserAccessTaskAttachments({
+      isAuthenticated: true,
+      isAdmin: false,
+      callerUserId: 99,
+      callerRoles: ['STUDENT'],
+      taskOwnerUserId: 10,
+      taskOwnerStatus: 'ACTIVE',
+      taskStatus: 'OPEN',
+      isOfferedOrAcceptedTeacher: false,
+    }),
+    false
+  );
+
+  // Non-participant teacher cannot access assigned/closed task attachments
+  assert.equal(
+    canUserAccessTaskAttachments({
+      isAuthenticated: true,
+      isAdmin: false,
+      callerUserId: 25,
+      callerRoles: ['TEACHER'],
+      taskOwnerUserId: 10,
+      taskOwnerStatus: 'ACTIVE',
+      taskStatus: 'IN_PROGRESS',
+      isOfferedOrAcceptedTeacher: false,
+    }),
+    false
+  );
+
+  // Only owner (or admin) can manage attachments while task is active
+  assert.equal(
+    canUserManageTaskAttachments({
+      isAuthenticated: true,
+      isAdmin: false,
+      callerUserId: 10,
+      taskOwnerUserId: 10,
+      taskStatus: 'OPEN',
+    }),
+    true
+  );
+  assert.equal(
+    canUserManageTaskAttachments({
+      isAuthenticated: true,
+      isAdmin: false,
+      callerUserId: 25,
+      taskOwnerUserId: 10,
+      taskStatus: 'OPEN',
+    }),
+    false
+  );
+  assert.equal(
+    canUserManageTaskAttachments({
+      isAuthenticated: true,
+      isAdmin: false,
+      callerUserId: 10,
+      taskOwnerUserId: 10,
+      taskStatus: 'COMPLETED',
+    }),
+    false
+  );
+});
+
+import {
+  MAX_MESSAGE_FILE_BYTES,
+  MAX_MESSAGE_VIDEO_BYTES,
+  MAX_MESSAGE_ATTACHMENTS_COUNT,
+  classifyMessageAttachmentKind,
+  validateMessageAttachmentMeta,
+  detectMessageAttachmentSignature,
+  isSafeExternalHttpUrl,
+  tokenizeMessageTextWithLinks,
+  extractSafeUrlsFromText,
+  getNotificationVisualMeta,
+} from './domain.ts';
+
+test('message attachment validation supports docs, images (webp), videos (mp4/webm) and enforces limits & security blocks', () => {
+  assert.equal(classifyMessageAttachmentKind('jpg', 'image/jpeg'), 'IMAGE');
+  assert.equal(classifyMessageAttachmentKind('webp', 'image/webp'), 'IMAGE');
+  assert.equal(classifyMessageAttachmentKind('mp4', 'video/mp4'), 'VIDEO');
+  assert.equal(classifyMessageAttachmentKind('webm', 'video/webm'), 'VIDEO');
+  assert.equal(classifyMessageAttachmentKind('pdf', 'application/pdf'), 'FILE');
+
+  assert.equal(
+    validateMessageAttachmentMeta({
+      fileName: 'lecture.mp4',
+      mimeType: 'video/mp4',
+      sizeBytes: 15 * 1024 * 1024,
+    }).attachmentKind,
+    'VIDEO'
+  );
+  assert.equal(
+    validateMessageAttachmentMeta({
+      fileName: 'diagram.webp',
+      mimeType: 'image/webp',
+      sizeBytes: 512_000,
+    }).attachmentKind,
+    'IMAGE'
+  );
+  assert.equal(
+    validateMessageAttachmentMeta({
+      fileName: 'notes.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: MAX_MESSAGE_FILE_BYTES + 1,
+    }).valid,
+    false
+  );
+  assert.equal(
+    validateMessageAttachmentMeta({
+      fileName: 'huge-video.mp4',
+      mimeType: 'video/mp4',
+      sizeBytes: MAX_MESSAGE_VIDEO_BYTES + 1,
+    }).valid,
+    false
+  );
+  assert.equal(
+    validateMessageAttachmentMeta({
+      fileName: 'extra.png',
+      mimeType: 'image/png',
+      sizeBytes: 1024,
+      existingCount: MAX_MESSAGE_ATTACHMENTS_COUNT,
+    }).valid,
+    false
+  );
+  for (const bad of ['payload.exe', 'malicious.svg', 'xss.html', 'hack.js']) {
+    assert.equal(
+      validateMessageAttachmentMeta({ fileName: bad, sizeBytes: 500 }).valid,
+      false
+    );
+  }
+});
+
+test('message attachment signature detection validates mp4, webm, webp, and rejects spoofed executables', () => {
+  const mp4Bytes = new Uint8Array([
+    0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d,
+  ]);
+  assert.equal(detectMessageAttachmentSignature(mp4Bytes, 'mp4').valid, true);
+
+  const webmBytes = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81]);
+  assert.equal(detectMessageAttachmentSignature(webmBytes, 'webm').valid, true);
+
+  const webpBytes = new Uint8Array([
+    0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+  ]);
+  assert.equal(detectMessageAttachmentSignature(webpBytes, 'webp').valid, true);
+
+  const fakeMp4 = new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x66, 0x74, 0x79, 0x70, 0, 0, 0, 0]);
+  assert.equal(detectMessageAttachmentSignature(fakeMp4, 'mp4').valid, false);
+});
+
+test('URL safety and link tokenizer allow http/https with clean punctuation handling and reject dangerous schemes', () => {
+  assert.equal(
+    isSafeExternalHttpUrl('https://jusoor.edu.eg/course/1?tab=lessons'),
+    'https://jusoor.edu.eg/course/1?tab=lessons'
+  );
+  assert.equal(isSafeExternalHttpUrl('javascript:alert(1)'), null);
+  assert.equal(isSafeExternalHttpUrl('data:text/html,<script>alert(1)</script>'), null);
+  assert.equal(isSafeExternalHttpUrl('vbscript:msgbox(1)'), null);
+
+  const tokens = tokenizeMessageTextWithLinks(
+    'راجع هذا المرجع https://developer.mozilla.org/en-US/docs/Web، وتجنب javascript:https://evil.test'
+  );
+  const links = tokens.filter((t) => t.type === 'link');
+  assert.equal(links.length, 1);
+  assert.equal(links[0].href, 'https://developer.mozilla.org/en-US/docs/Web');
+  assert.equal(links[0].domain, 'developer.mozilla.org');
+
+  const previews = extractSafeUrlsFromText(
+    'https://youtube.com/watch?v=123 و https://youtube.com/watch?v=123'
+  );
+  assert.equal(previews.length, 1);
+  assert.equal(previews[0].domain, 'youtube.com');
+});
+
+test('notification visual metadata maps all actionable notification categories cleanly', () => {
+  assert.equal(getNotificationVisualMeta('MESSAGE').iconClass, 'bi-chat-dots-fill');
+  assert.equal(getNotificationVisualMeta('TASK_OFFER').badgeTextAr, 'عرض على مهمة');
+  assert.equal(getNotificationVisualMeta('OFFER_ACCEPTED').badgeTextAr, 'قبول عرض');
+  assert.equal(getNotificationVisualMeta('TASK_SUBMITTED').badgeTextAr, 'تحديث مهمة');
+  assert.equal(getNotificationVisualMeta('BOOKING').badgeTextAr, 'موعد وحجز');
+  assert.equal(getNotificationVisualMeta('TEACHING_SESSION').badgeTextAr, 'جلسة تعليمية');
+  assert.equal(getNotificationVisualMeta('LESSON').badgeTextAr, 'درس جديد');
+});
+
+
+
 

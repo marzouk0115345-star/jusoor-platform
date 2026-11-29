@@ -10,6 +10,7 @@ import adminRoutes from './routes/admin.ts';
 import lessonSessionsRoutes from './routes/lessonSessions.ts';
 import curriculumRoutes from './routes/curriculum.ts';
 import centerDashboardRoutes from './routes/centerDashboard.ts';
+import walletRoutes from './routes/wallet.ts';
 import { ensureSeeded } from './seed.ts';
 import { resolveSafeUploadPath } from './uploadStorage.ts';
 
@@ -105,6 +106,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api', lessonSessionsRoutes);
   app.use('/api', curriculumRoutes);
   app.use('/api', centerDashboardRoutes);
+  app.use('/api', walletRoutes);
   app.use('/api', adminRoutes);
 
   app.use('/api', (_req, res) => {
@@ -118,6 +120,17 @@ export function createApp(options: CreateAppOptions = {}): Express {
       res: express.Response,
       _next: express.NextFunction
     ) => {
+      const errObj = err as { type?: string; status?: number; statusCode?: number } | null;
+      if (
+        errObj &&
+        (errObj.type === 'entity.too.large' ||
+          errObj.status === 413 ||
+          errObj.statusCode === 413)
+      ) {
+        return res
+          .status(413)
+          .json({ error: 'حجم الملف يتجاوز الحد الأقصى المسموح به.' });
+      }
       console.error('Unhandled API error:', err);
       res.status(500).json({ error: 'حدث خطأ داخلي في الخادم.' });
     }

@@ -1,12 +1,74 @@
-import { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import {
+  apiFetch,
+  formatVirtualCredits,
+  type ResolvedNotificationItem,
+} from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { NotificationCardList } from './notifications/NotificationCardList';
 
 export function Navbar() {
   const { user, openAuthModal, locale, setLocale } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [navNotifications, setNavNotifications] = useState<
+    ResolvedNotificationItem[]
+  >([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notifWarning, setNotifWarning] = useState<{
+    message: string;
+    fallbackUrl: string;
+  } | null>(null);
+  const notifContainerRef = useRef<HTMLDivElement | null>(null);
   const isAr = locale === 'ar';
+
+  const loadNavNotifications = useCallback(async () => {
+    if (!user) {
+      setNavNotifications([]);
+      setUnreadCount(0);
+      return;
+    }
+    try {
+      const res = await apiFetch<{
+        notifications: ResolvedNotificationItem[];
+        unreadCount: number;
+      }>('/api/notifications');
+      setNavNotifications(res.notifications.slice(0, 8));
+      setUnreadCount(res.unreadCount ?? 0);
+    } catch {
+      // ignore transient notification polling errors
+    }
+  }, [user]);
+
+  useEffect(() => {
+    void loadNavNotifications();
+  }, [loadNavNotifications, location.pathname]);
+
+  useEffect(() => {
+    if (!notifOpen) return;
+    const handleMouseDown = (e: MouseEvent) => {
+      if (
+        notifContainerRef.current &&
+        !notifContainerRef.current.contains(e.target as Node)
+      ) {
+        setNotifOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setNotifOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [notifOpen]);
 
   const navItems = [
     { to: '/courses', label: isAr ? 'الدورات' : 'Courses' },
@@ -87,6 +149,115 @@ export function Navbar() {
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           {user ? (
             <div className="flex items-center gap-1.5 sm:gap-2">
+              <div ref={notifContainerRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotifWarning(null);
+                    setNotifOpen((prev) => {
+                      const next = !prev;
+                      if (next) void loadNavNotifications();
+                      return next;
+                    });
+                  }}
+                  aria-label={isAr ? 'الإشعارات' : 'Notifications'}
+                  aria-expanded={notifOpen}
+                  data-testid="navbar-notifications-bell"
+                  className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-lg border border-[#DCE5F0] text-[#102A43] hover:bg-[#EEF4FA] inline-flex items-center justify-center cursor-pointer shrink-0"
+                >
+                  <i className="bi bi-bell text-base" aria-hidden="true" />
+                  {unreadCount > 0 && (
+                    <span
+                      data-testid="navbar-unread-badge"
+                      className="absolute -top-1 -end-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#0F766E] text-white text-[10px] font-mono-num font-bold inline-flex items-center justify-center shadow-xs"
+                    >
+                      {unreadCount > 99 ? '99+' : unreadCount}
+                    </span>
+                  )}
+                </button>
+
+                {notifOpen && (
+                  <div
+                    data-testid="navbar-notifications-dropdown"
+                    role="dialog"
+                    aria-label={isAr ? 'قائمة الإشعارات' : 'Notifications menu'}
+                    className="absolute end-0 top-full mt-2 w-80 sm:w-96 max-w-[92vw] rounded-2xl bg-white border border-[#DCE5F0] shadow-xl z-50 overflow-hidden"
+                  >
+                    <div className="px-3.5 py-2.5 border-b border-[#DCE5F0] flex items-center justify-between gap-2 bg-[#F8FBFF]">
+                      <span className="font-display text-xs sm:text-sm font-bold text-[#102A43]">
+                        {isAr ? 'الإشعارات' : 'Notifications'}
+                      </span>
+                      <Link
+                        to="/messages"
+                        onClick={() => setNotifOpen(false)}
+                        className="text-[11px] font-bold text-[#0F766E] hover:underline"
+                      >
+                        {isAr ? 'الرسائل والإشعارات' : 'All Messages'}
+                      </Link>
+                    </div>
+
+                    <div className="p-3 max-h-[380px] overflow-y-auto space-y-2">
+                      {notifWarning && (
+                        <div className="p-2.5 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] text-xs space-y-1">
+                          <div className="font-semibold">{notifWarning.message}</div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const dest = notifWarning.fallbackUrl;
+                              setNotifWarning(null);
+                              setNotifOpen(false);
+                              navigate(dest);
+                            }}
+                            className="text-[11px] font-bold text-[#0F766E] hover:underline cursor-pointer"
+                          >
+                            الانتقال إلى الصفحة البديلة
+                          </button>
+                        </div>
+                      )}
+
+                      <NotificationCardList
+                        compact
+                        notifications={navNotifications}
+                        onUpdated={loadNavNotifications}
+                        onNavigate={(targetUrl) => {
+                          setNotifOpen(false);
+                          navigate(targetUrl);
+                        }}
+                        onUnavailable={(message, fallbackUrl) => {
+                          setNotifWarning({ message, fallbackUrl });
+                        }}
+                      />
+                    </div>
+
+                    <div className="px-3.5 py-2 border-t border-[#EDF2F7] bg-[#F8FBFF] text-center">
+                      <Link
+                        to="/dashboard?section=notifications"
+                        onClick={() => setNotifOpen(false)}
+                        className="text-xs font-bold text-[#247BA0] hover:underline"
+                      >
+                        {isAr
+                          ? 'عرض كل الإشعارات في لوحة التحكم'
+                          : 'View all notifications'}
+                      </Link>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {user.wallet && (
+                <Link
+                  to="/dashboard?section=wallet"
+                  data-testid="navbar-wallet-balance"
+                  title={isAr ? 'المحفظة الافتراضية التجريبية' : 'Virtual Wallet'}
+                  className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#E8F8F5] border border-[#99E2D8] text-[#0B4F4A] hover:bg-[#D1F2EB] text-xs font-mono-num font-bold whitespace-nowrap shrink-0"
+                >
+                  <i className="bi bi-wallet2 text-[#0F766E]" aria-hidden="true" />
+                  <span>
+                    {formatVirtualCredits(user.wallet.availableBalance, locale)}
+                  </span>
+                </Link>
+              )}
+
               {isCenterManager && (
                 <Link
                   to="/center-dashboard"
@@ -167,6 +338,21 @@ export function Navbar() {
 
             {user && (
               <div className="mt-2 pt-2 border-t border-[#EDF2F7] flex flex-col gap-1">
+                {user.wallet && (
+                  <Link
+                    to="/dashboard?section=wallet"
+                    onClick={() => setMobileOpen(false)}
+                    className="py-2.5 px-3 rounded-lg text-sm font-bold text-[#0B4F4A] bg-[#E8F8F5] inline-flex items-center justify-between gap-2"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <i className="bi bi-wallet2 text-[#0F766E]" aria-hidden="true" />
+                      <span>{isAr ? 'المحفظة الافتراضية' : 'Virtual Wallet'}</span>
+                    </span>
+                    <span className="font-mono-num text-xs">
+                      {formatVirtualCredits(user.wallet.availableBalance, locale)}
+                    </span>
+                  </Link>
+                )}
                 {isCenterManager && (
                   <Link
                     to="/center-dashboard"
@@ -180,10 +366,17 @@ export function Navbar() {
                 <Link
                   to="/messages"
                   onClick={() => setMobileOpen(false)}
-                  className="py-2.5 px-3 rounded-lg text-sm font-medium text-[#172B4D] hover:bg-[#F5F8FC] inline-flex items-center gap-2"
+                  className="py-2.5 px-3 rounded-lg text-sm font-medium text-[#172B4D] hover:bg-[#F5F8FC] inline-flex items-center justify-between gap-2"
                 >
-                  <i className="bi bi-chat-dots text-[#247BA0]" aria-hidden="true" />
-                  <span>{isAr ? 'الرسائل والإشعارات' : 'Messages & Notifications'}</span>
+                  <span className="inline-flex items-center gap-2">
+                    <i className="bi bi-chat-dots text-[#247BA0]" aria-hidden="true" />
+                    <span>{isAr ? 'الرسائل والإشعارات' : 'Messages & Notifications'}</span>
+                  </span>
+                  {unreadCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#0F766E] text-white text-[10px] font-mono-num font-bold">
+                      {unreadCount}
+                    </span>
+                  )}
                 </Link>
                 <Link
                   to="/profile"

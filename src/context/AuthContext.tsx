@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { signInWithPopup, signOut } from 'firebase/auth';
 import { auth, googleAuthProvider } from '../lib/firebase';
-import { apiFetch, setAuthToken } from '../lib/api';
+import { apiFetch, setAuthToken, type WalletSummary } from '../lib/api';
 
 export interface AuthUser {
   id: number;
@@ -12,6 +12,7 @@ export interface AuthUser {
   accountStatus: string;
   isDemo: boolean;
   roles: string[];
+  wallet?: WalletSummary | null;
 }
 
 export interface DemoAccountSummary {
@@ -92,8 +93,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshUser = useCallback(async () => {
     try {
-      const res = await apiFetch<{ user: AuthUser }>('/api/auth/me');
-      setUser(res.user);
+      const res = await apiFetch<{ user: AuthUser; wallet?: WalletSummary | null }>(
+        '/api/auth/me'
+      );
+      setUser(
+        res.user.wallet !== undefined
+          ? res.user
+          : { ...res.user, wallet: res.wallet ?? null }
+      );
     } catch {
       setUser(null);
     }
@@ -115,15 +122,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const loginWithEmail = async (email: string, password: string) => {
     setLoading(true);
     try {
-      const res = await apiFetch<{ token: string; user: AuthUser }>(
-        '/api/auth/login',
-        {
-          method: 'POST',
-          body: JSON.stringify({ email, password }),
-        }
-      );
+      const res = await apiFetch<{
+        token: string;
+        user: AuthUser;
+        wallet?: WalletSummary | null;
+      }>('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+      });
       setAuthToken(res.token);
-      setUser(res.user);
+      setUser(
+        res.user.wallet !== undefined
+          ? res.user
+          : { ...res.user, wallet: res.wallet ?? null }
+      );
       setAuthModalOpen(false);
     } finally {
       setLoading(false);
@@ -139,15 +151,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }) => {
     setLoading(true);
     try {
-      const res = await apiFetch<{ token: string; user: AuthUser }>(
-        '/api/auth/register',
-        {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        }
-      );
+      const res = await apiFetch<{
+        token: string;
+        user: AuthUser;
+        wallet?: WalletSummary | null;
+      }>('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
       setAuthToken(res.token);
-      setUser(res.user);
+      setUser(
+        res.user.wallet !== undefined
+          ? res.user
+          : { ...res.user, wallet: res.wallet ?? null }
+      );
       setAuthModalOpen(false);
     } finally {
       setLoading(false);
@@ -157,15 +174,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const loginAsDemo = async (email: string) => {
     setLoading(true);
     try {
-      const res = await apiFetch<{ token: string; user: AuthUser }>(
-        '/api/auth/demo-login',
-        {
-          method: 'POST',
-          body: JSON.stringify({ email }),
-        }
-      );
+      const res = await apiFetch<{
+        token: string;
+        user: AuthUser;
+        wallet?: WalletSummary | null;
+      }>('/api/auth/demo-login', {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      });
       setAuthToken(res.token);
-      setUser(res.user);
+      setUser(
+        res.user.wallet !== undefined
+          ? res.user
+          : { ...res.user, wallet: res.wallet ?? null }
+      );
       setAuthModalOpen(false);
     } finally {
       setLoading(false);

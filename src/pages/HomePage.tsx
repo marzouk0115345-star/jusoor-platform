@@ -6,7 +6,7 @@ import {
   SESSION_TYPE_LABELS_AR,
   DELIVERY_MODE_LABELS_AR,
   formatSessionDateRange,
-  formatCurrencyPrice,
+  formatVirtualCredits,
   isOfflineDeliveryMode,
   type CurriculumOverviewResponse,
   type TeachingSessionItem,
@@ -392,11 +392,11 @@ export function HomePage() {
                           {DELIVERY_MODE_LABELS_AR[s.deliveryMode]}
                         </span>
                         <span className="font-mono-num font-bold text-[#102A43]">
-                          {formatCurrencyPrice(
-                            s.price,
-                            s.currency,
-                            isAr ? 'ar' : 'en'
-                          )}
+                          {Number(s.price) <= 0
+                            ? isAr
+                              ? 'مجاناً'
+                              : 'Free'
+                            : formatVirtualCredits(s.price, isAr ? 'ar' : 'en')}
                         </span>
                       </div>
 
@@ -505,11 +505,7 @@ export function HomePage() {
 
                   <div className="pt-2 border-t border-[#EDF2F7] flex items-center justify-between text-xs">
                     <span className="font-mono-num font-bold text-[#102A43]">
-                      {formatCurrencyPrice(
-                        p.hourlyRate,
-                        p.currency || 'USD',
-                        isAr ? 'ar' : 'en'
-                      )}
+                      {formatVirtualCredits(p.hourlyRate, isAr ? 'ar' : 'en')}
                     </span>
                     <span className="text-[#0F766E] font-semibold">
                       {isAr ? 'عرض الملف' : 'View Profile'}
@@ -615,7 +611,7 @@ export function HomePage() {
                   </div>
                   <div className="pt-3 border-t border-[#EDF2F7] flex items-center justify-between text-xs">
                     <span className="font-mono-num font-bold text-[#102A43]">
-                      ${task.budget}
+                      {formatVirtualCredits(task.budget, isAr ? 'ar' : 'en')}
                     </span>
                     <span className="text-[#247BA0] font-semibold tabular-nums">
                       {task.offersCount} {isAr ? 'عروض مقدّمة' : 'offers'}

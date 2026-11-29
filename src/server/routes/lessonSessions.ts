@@ -31,6 +31,8 @@ import {
   subjects,
   fields,
   notifications,
+  payments,
+  disputes,
 } from '../../db/schema.ts';
 import {
   requireAuth,
@@ -54,6 +56,14 @@ import {
   type SessionEnrollmentStatus,
   type DeliveryMode,
 } from '../../lib/domain.ts';
+import { canRefundBeforeExecution } from '../../lib/walletDomain.ts';
+import {
+  executeServicePurchaseTx,
+  findPaymentByEntityTx,
+  markServiceDeliveryTx,
+  refundPurchaseTx,
+  releasePaymentEarningsTx,
+} from '../services/walletService.ts';
 
 const router = Router();
 
@@ -124,7 +134,7 @@ async function lockSessionRow(
   sessionId: number
 ) {
   const locked = await tx.execute(
-    sql`SELECT id, teacher_user_id, session_type, title, start_time, end_time, capacity, registration_deadline, status FROM teaching_sessions WHERE id = ${sessionId} FOR UPDATE`
+    sql`SELECT id, teacher_user_id, session_type, title, price, currency, start_time, end_time, capacity, registration_deadline, status FROM teaching_sessions WHERE id = ${sessionId} FOR UPDATE`
   );
   const row = locked.rows[0] as
     | {
@@ -132,6 +142,8 @@ async function lockSessionRow(
         teacher_user_id: number;
         session_type: SessionType;
         title: string;
+        price: string;
+        currency: string;
         start_time: Date | string;
         end_time: Date | string;
         capacity: number;
@@ -277,6 +289,9 @@ async function enrichSessionsForViewer(
         requestedAt: sessionEnrollments.requestedAt,
         respondedAt: sessionEnrollments.respondedAt,
         cancelledAt: sessionEnrollments.cancelledAt,
+        completedAt: sessionEnrollments.completedAt,
+        studentConfirmedCompletionAt: sessionEnrollments.studentConfirmedCompletionAt,
+        paymentId: sessionEnrollments.paymentId,
       })
       .from(sessionEnrollments)
       .where(inArray(sessionEnrollments.sessionId, sessionIds)),
@@ -293,18 +308,60 @@ async function enrichSessionsForViewer(
 
   const viewerIsAdmin = Boolean(viewer?.roles.includes('ADMIN'));
 
+  const viewerEnrollmentIds = viewer
+    ? enrollmentRows.filter((e) => e.studentUserId === viewer.id).map((e) => e.id)
+    : [];
+  const viewerPaymentRows =
+    viewerEnrollmentIds.length > 0
+      ? await db
+          .select()
+          .from(payments)
+          .where(
+            and(
+              eq(payments.entityType, 'SESSION_ENROLLMENT'),
+              inArray(payments.entityId, viewerEnrollmentIds)
+            )
+          )
+      : [];
+  const viewerPaymentIds = viewerPaymentRows.map((p) => p.id);
+  const viewerDisputeRows =
+    viewerPaymentIds.length > 0
+      ? await db
+          .select()
+          .from(disputes)
+          .where(inArray(disputes.paymentId, viewerPaymentIds))
+          .orderBy(desc(disputes.id))
+      : [];
+  const viewerPaymentByEnr = new Map<number, typeof payments.$inferSelect>();
+  for (const p of viewerPaymentRows) {
+    if (!viewerPaymentByEnr.has(p.entityId)) viewerPaymentByEnr.set(p.entityId, p);
+  }
+  const viewerDisputeByPay = new Map<number, typeof disputes.$inferSelect>();
+  for (const d of viewerDisputeRows) {
+    if (!viewerDisputeByPay.has(d.paymentId)) viewerDisputeByPay.set(d.paymentId, d);
+  }
+
   return sessionRows.map((s) => {
     const sessEnrs = enrollmentRows.filter((e) => e.sessionId === s.id);
     const acceptedCount = sessEnrs.filter((e) => e.status === 'ACCEPTED').length;
     const pendingCount = sessEnrs.filter((e) => e.status === 'PENDING').length;
 
-    const myEnrollment = viewer
+    const rawMyEnrollment = viewer
       ? sessEnrs
           .filter((e) => e.studentUserId === viewer.id)
           .sort(
             (a, b) =>
               new Date(b.requestedAt).getTime() - new Date(a.requestedAt).getTime()
           )[0] || null
+      : null;
+    const myPay = rawMyEnrollment ? viewerPaymentByEnr.get(rawMyEnrollment.id) || null : null;
+    const myDispute = myPay ? viewerDisputeByPay.get(myPay.id) || null : null;
+    const myEnrollment = rawMyEnrollment
+      ? {
+          ...rawMyEnrollment,
+          payment: myPay,
+          activeDispute: myDispute,
+        }
       : null;
 
     const availability = computeSessionAvailability({
@@ -1580,10 +1637,14 @@ router.patch(
             await tx.insert(notifications).values(
               affectedStudentIds.map((studentUid) => ({
                 userId: studentUid,
-                type: 'BOOKING',
+                type: 'SESSION_UPDATED',
                 title: 'تم تحديث تفاصيل الجلسة',
                 body: `قام المدرّب بتحديث موعد أو موقع جلسة "${saved.title}". يرجى مراجعة التفاصيل الجديدة.`,
-                linkUrl: '/dashboard',
+                linkUrl: `/dashboard?section=my-sessions&sessionId=${saved.id}`,
+                relatedEntityType: 'TEACHING_SESSION',
+                relatedEntityId: saved.id,
+                senderUserId: req.authUser!.id,
+                sessionId: saved.id,
               }))
             );
           }
@@ -1660,14 +1721,15 @@ router.post(
             )
           );
 
+        const now = new Date();
         if (affectedEnrs.length > 0) {
           await tx
             .update(sessionEnrollments)
             .set({
               status: 'CANCELLED',
-              cancelledAt: new Date(),
+              cancelledAt: now,
               cancellationReason: 'تم إلغاء الجلسة من قِبل المدرّب',
-              updatedAt: new Date(),
+              updatedAt: now,
             })
             .where(
               inArray(
@@ -1676,16 +1738,32 @@ router.post(
               )
             );
 
+          for (const enr of affectedEnrs) {
+            const pay = await findPaymentByEntityTx(tx, 'SESSION_ENROLLMENT', enr.id);
+            if (pay && pay.status === 'HELD') {
+              await refundPurchaseTx(tx, {
+                paymentId: pay.id,
+                actorUserId: req.authUser!.id,
+                reason: 'إلغاء الجلسة من قِبل المدرّب - استرداد كامل تلقائي',
+                now,
+              });
+            }
+          }
+
           const uniqueStudentIds = Array.from(
             new Set(affectedEnrs.map((e) => e.studentUserId))
           );
           await tx.insert(notifications).values(
             uniqueStudentIds.map((studentUid) => ({
               userId: studentUid,
-              type: 'BOOKING',
+              type: 'SESSION_CANCELLED',
               title: 'إلغاء جلسة تعليمية',
-              body: `نعتذر، قام المدرّب بإلغاء جلسة "${saved.title}".`,
-              linkUrl: '/dashboard',
+              body: `نعتذر، قام المدرّب بإلغاء جلسة "${saved.title}"، وتم استرداد أي مبلغ مدفوع إلى محفظتك الافتراضية تلقائياً.`,
+              linkUrl: `/dashboard?section=my-sessions&sessionId=${saved.id}`,
+              relatedEntityType: 'TEACHING_SESSION',
+              relatedEntityId: saved.id,
+              senderUserId: req.authUser!.id,
+              sessionId: saved.id,
             }))
           );
         }
@@ -1709,6 +1787,11 @@ router.post(
           return res
             .status(409)
             .json({ error: 'هذه الجلسة ملغاة أو مكتملة بالفعل.' });
+        }
+        if (error.message === 'DISPUTE_BLOCKS_DIRECT_REFUND') {
+          return res.status(409).json({
+            error: 'يوجد نزاع مجمّد على أحد الحجوزات؛ يجب حسم النزاع إدارياً.',
+          });
         }
       }
       console.error('Cancel teaching session error:', error);
@@ -1739,11 +1822,62 @@ router.post(
           throw new Error('INVALID_STATE');
         }
 
+        const now = new Date();
         const [saved] = await tx
           .update(teachingSessions)
-          .set({ status: 'COMPLETED', updatedAt: new Date() })
+          .set({ status: 'COMPLETED', updatedAt: now })
           .where(eq(teachingSessions.id, sessionId))
           .returning();
+
+        const acceptedEnrs = await tx
+          .select({
+            id: sessionEnrollments.id,
+            studentUserId: sessionEnrollments.studentUserId,
+          })
+          .from(sessionEnrollments)
+          .where(
+            and(
+              eq(sessionEnrollments.sessionId, sessionId),
+              eq(sessionEnrollments.status, 'ACCEPTED')
+            )
+          );
+
+        if (acceptedEnrs.length > 0) {
+          await tx
+            .update(sessionEnrollments)
+            .set({ completedAt: now, updatedAt: now })
+            .where(
+              inArray(
+                sessionEnrollments.id,
+                acceptedEnrs.map((e) => e.id)
+              )
+            );
+
+          for (const enr of acceptedEnrs) {
+            await markServiceDeliveryTx(tx, {
+              entityType: 'SESSION_ENROLLMENT',
+              entityId: enr.id,
+              now,
+            });
+          }
+
+          const uniqueStudents = Array.from(
+            new Set(acceptedEnrs.map((e) => e.studentUserId))
+          );
+          await tx.insert(notifications).values(
+            uniqueStudents.map((studentUid) => ({
+              userId: studentUid,
+              type: 'TEACHING_SESSION',
+              title: 'يرجى تأكيد إتمام الجلسة التعليمية',
+              body: `أنهى المدرّب جلسة "${saved.title}". يمكنك تأكيد الاستلام الآن أو يتم تحرير المستحقات تلقائياً بعد 7 أيام ما لم يُفتح نزاع.`,
+              linkUrl: `/dashboard?section=my-sessions&sessionId=${saved.id}`,
+              relatedEntityType: 'TEACHING_SESSION',
+              relatedEntityId: saved.id,
+              senderUserId: req.authUser!.id,
+              sessionId: saved.id,
+            }))
+          );
+        }
 
         return saved;
       });
@@ -1852,6 +1986,7 @@ router.post(
 
       const schema = z.object({
         notes: z.string().trim().max(1000).optional().nullable(),
+        idempotencyKey: z.string().trim().min(4).max(120).optional(),
       });
       const parsed = schema.safeParse(req.body || {});
       if (!parsed.success) {
@@ -1859,8 +1994,34 @@ router.post(
       }
 
       const studentId = req.authUser!.id;
+      const idempotencyKey = parsed.data.idempotencyKey || null;
 
-      const enrollment = await db.transaction(async (tx) => {
+      const result = await db.transaction(async (tx) => {
+        if (idempotencyKey) {
+          const [existingPay] = await tx
+            .select()
+            .from(payments)
+            .where(eq(payments.idempotencyKey, idempotencyKey))
+            .limit(1);
+          if (existingPay) {
+            if (existingPay.payerUserId !== studentId) {
+              throw new Error('IDEMPOTENCY_KEY_CONFLICT');
+            }
+            const [existingEnr] = await tx
+              .select()
+              .from(sessionEnrollments)
+              .where(eq(sessionEnrollments.id, existingPay.entityId))
+              .limit(1);
+            if (existingEnr) {
+              return {
+                enrollment: existingEnr,
+                payment: existingPay,
+                idempotentReplay: true,
+              };
+            }
+          }
+        }
+
         const locked = await lockSessionRow(tx, sessionId);
         if (!locked) throw new Error('NOT_FOUND');
 
@@ -1922,27 +2083,61 @@ router.post(
           })
           .returning();
 
+        let createdPayment: typeof payments.$inferSelect | null = null;
+        const priceNum = Number(locked.price || 0);
+        if (priceNum > 0) {
+          const purchase = await executeServicePurchaseTx(tx, {
+            buyerUserId: studentId,
+            providerUserId: locked.teacher_user_id,
+            serviceType: 'SESSION_ENROLLMENT',
+            entityType: 'SESSION_ENROLLMENT',
+            entityId: created.id,
+            serviceTitle: `حجز حصة تعليمية: ${locked.title}`,
+            amount: priceNum,
+            idempotencyKey,
+            metadata: {
+              sessionId,
+              sessionType: locked.session_type,
+            },
+          });
+          createdPayment = purchase.payment;
+          if (purchase.payment) {
+            await tx
+              .update(sessionEnrollments)
+              .set({ paymentId: purchase.payment.id, updatedAt: new Date() })
+              .where(eq(sessionEnrollments.id, created.id));
+          }
+        }
+
         await tx.insert(notifications).values({
           userId: locked.teacher_user_id,
-          type: 'BOOKING',
+          type: 'TEACHING_SESSION',
           title:
             locked.session_type === 'ONE_TO_ONE'
               ? 'طلب حجز جلسة فردية جديد'
               : 'طلب انضمام لجلسة جماعية',
           body: `تقدّم ${req.authUser!.fullName} بطلب حجز للجلسة "${locked.title}".`,
-          linkUrl: '/dashboard',
+          linkUrl: `/dashboard?section=manage-sessions&sessionId=${sessionId}`,
+          relatedEntityType: 'TEACHING_SESSION',
+          relatedEntityId: sessionId,
+          senderUserId: req.authUser!.id,
+          sessionId,
         });
 
-        return created;
+        return {
+          enrollment: createdPayment ? { ...created, paymentId: createdPayment.id } : created,
+          payment: createdPayment,
+          idempotentReplay: false,
+        };
       });
 
-      res.status(201).json({ enrollment });
+      res.status(result.idempotentReplay ? 200 : 201).json(result);
     } catch (error) {
       if (error instanceof Error) {
         if (error.message === 'NOT_FOUND') {
           return res.status(404).json({ error: 'الجلسة غير موجودة.' });
         }
-        if (error.message === 'CANNOT_BOOK_SELF') {
+        if (error.message === 'CANNOT_BOOK_SELF' || error.message === 'CANNOT_PURCHASE_SELF') {
           return res
             .status(400)
             .json({ error: 'لا يمكنك تقديم طلب حجز لجلستك الخاصة.' });
@@ -1956,6 +2151,18 @@ router.post(
           return res.status(409).json({
             error: 'التسجيل مغلق لهذه الجلسة أو اكتمل عدد المقاعد المتاحة.',
           });
+        }
+        if (error.message === 'INSUFFICIENT_WALLET_BALANCE') {
+          return res.status(400).json({
+            error: 'الرصيد المتاح في محفظتك الافتراضية غير كافٍ لحجز هذه الحصة.',
+            code: 'INSUFFICIENT_WALLET_BALANCE',
+          });
+        }
+        if (error.message === 'BUYER_WALLET_FROZEN') {
+          return res.status(403).json({ error: 'محفظتك الافتراضية مجمّدة حالياً.' });
+        }
+        if (error.message === 'IDEMPOTENCY_KEY_CONFLICT') {
+          return res.status(409).json({ error: 'مفتاح منع التكرار مستخدم لعملية أخرى.' });
         }
       }
       console.error('Session enroll error:', error);
@@ -1988,10 +2195,42 @@ router.get(
       }
 
       const sessionIds = Array.from(new Set(filtered.map((r) => r.sessionId)));
-      const sessionRows = await db
-        .select()
-        .from(teachingSessions)
-        .where(inArray(teachingSessions.id, sessionIds));
+      const enrollmentIds = filtered.map((r) => r.id);
+
+      const [sessionRows, paymentRows] = await Promise.all([
+        db
+          .select()
+          .from(teachingSessions)
+          .where(inArray(teachingSessions.id, sessionIds)),
+        db
+          .select()
+          .from(payments)
+          .where(
+            and(
+              eq(payments.entityType, 'SESSION_ENROLLMENT'),
+              inArray(payments.entityId, enrollmentIds)
+            )
+          ),
+      ]);
+
+      const paymentIds = paymentRows.map((p) => p.id);
+      const disputeRows =
+        paymentIds.length > 0
+          ? await db
+              .select()
+              .from(disputes)
+              .where(inArray(disputes.paymentId, paymentIds))
+              .orderBy(desc(disputes.id))
+          : [];
+
+      const paymentByEnr = new Map<number, typeof payments.$inferSelect>();
+      for (const p of paymentRows) {
+        if (!paymentByEnr.has(p.entityId)) paymentByEnr.set(p.entityId, p);
+      }
+      const disputeByPay = new Map<number, typeof disputes.$inferSelect>();
+      for (const d of disputeRows) {
+        if (!disputeByPay.has(d.paymentId)) disputeByPay.set(d.paymentId, d);
+      }
 
       const enrichedSessions = await enrichSessionsForViewer(
         sessionRows,
@@ -2003,6 +2242,8 @@ router.get(
         .map((e) => {
           const session = sessionMap.get(e.sessionId);
           if (!session) return null;
+          const pay = paymentByEnr.get(e.id) || null;
+          const disp = pay ? disputeByPay.get(pay.id) || null : null;
           return {
             id: e.id,
             sessionId: e.sessionId,
@@ -2012,6 +2253,10 @@ router.get(
             respondedAt: e.respondedAt,
             cancelledAt: e.cancelledAt,
             cancellationReason: e.cancellationReason,
+            completedAt: e.completedAt,
+            studentConfirmedCompletionAt: e.studentConfirmedCompletionAt,
+            payment: pay,
+            activeDispute: disp,
             session,
           };
         })
@@ -2109,13 +2354,17 @@ router.post(
         // Notify the accepted student
         await tx.insert(notifications).values({
           userId: target.studentUserId,
-          type: 'BOOKING',
+          type: 'SESSION_BOOKED',
           title: 'تم قبول طلب الجلسة التعليمية',
           body: `وافق المدرّب على طلبك للانضمام إلى جلسة "${lockedSession.title}".`,
-          linkUrl: '/dashboard',
+          linkUrl: `/dashboard?section=my-sessions&sessionId=${lockedSession.id}`,
+          relatedEntityType: 'TEACHING_SESSION',
+          relatedEntityId: lockedSession.id,
+          senderUserId: req.authUser!.id,
+          sessionId: lockedSession.id,
         });
 
-        // For ONE_TO_ONE slots, safely auto-reject competing pending requests
+        // For ONE_TO_ONE slots, safely auto-reject competing pending requests & refund
         if (lockedSession.session_type === 'ONE_TO_ONE') {
           const competingPending = allSessionEnrs.filter(
             (e) => e.id !== enrollmentId && e.status === 'PENDING'
@@ -2135,16 +2384,32 @@ router.post(
                 )
               );
 
+            for (const comp of competingPending) {
+              const pay = await findPaymentByEntityTx(tx, 'SESSION_ENROLLMENT', comp.id);
+              if (pay && pay.status === 'HELD') {
+                await refundPurchaseTx(tx, {
+                  paymentId: pay.id,
+                  actorUserId: req.authUser!.id,
+                  reason: 'رفض تلقائي واسترداد كامل بعد حجز الجلسة الفردية لطالب آخر',
+                  now,
+                });
+              }
+            }
+
             const competingStudentIds = Array.from(
               new Set(competingPending.map((e) => e.studentUserId))
             );
             await tx.insert(notifications).values(
               competingStudentIds.map((studentUid) => ({
                 userId: studentUid,
-                type: 'BOOKING',
+                type: 'TEACHING_SESSION',
                 title: 'لم يعد الموعد الفردي متاحاً',
-                body: `تم حجز الموعد الفردي "${lockedSession.title}" لطالب آخر. يمكنك اختيار موعد آخر متاح.`,
-                linkUrl: '/providers',
+                body: `تم حجز الموعد الفردي "${lockedSession.title}" لطالب آخر، وتم رد المبلغ إلى محفظتك الافتراضية.`,
+                linkUrl: `/providers?focus=sessions&sessionId=${lockedSession.id}`,
+                relatedEntityType: 'TEACHING_SESSION',
+                relatedEntityId: lockedSession.id,
+                senderUserId: req.authUser!.id,
+                sessionId: lockedSession.id,
               }))
             );
           }
@@ -2236,6 +2501,18 @@ router.post(
           .where(eq(sessionEnrollments.id, enrollmentId))
           .returning();
 
+        const pay = await findPaymentByEntityTx(tx, 'SESSION_ENROLLMENT', enrollmentId);
+        if (pay && pay.status === 'HELD') {
+          await refundPurchaseTx(tx, {
+            paymentId: pay.id,
+            actorUserId: req.authUser!.id,
+            reason: 'رفض طلب الحصة من قِبل المدرّب - استرداد كامل تلقائي',
+            now,
+          });
+        } else if (pay && pay.status === 'FROZEN') {
+          throw new Error('DISPUTE_BLOCKS_DIRECT_REFUND');
+        }
+
         let nextSessionStatus = lockedSession.status;
         if (
           wasAccepted &&
@@ -2270,10 +2547,14 @@ router.post(
 
         await tx.insert(notifications).values({
           userId: target.studentUserId,
-          type: 'BOOKING',
+          type: 'TEACHING_SESSION',
           title: 'تحديث حول طلب الجلسة',
-          body: `تم رفض طلبك للانضمام إلى جلسة "${lockedSession.title}".`,
-          linkUrl: '/providers',
+          body: `تم رفض طلبك للانضمام إلى جلسة "${lockedSession.title}"${pay ? ' وتم رد المبلغ إلى محفظتك الافتراضية' : ''}.`,
+          linkUrl: `/providers?focus=sessions&sessionId=${lockedSession.id}`,
+          relatedEntityType: 'TEACHING_SESSION',
+          relatedEntityId: lockedSession.id,
+          senderUserId: req.authUser!.id,
+          sessionId: lockedSession.id,
         });
 
         return {
@@ -2297,6 +2578,11 @@ router.post(
           return res
             .status(409)
             .json({ error: 'هذا الطلب مرفوض أو ملغى بالفعل.' });
+        }
+        if (error.message === 'DISPUTE_BLOCKS_DIRECT_REFUND') {
+          return res.status(409).json({
+            error: 'الطلب قيد نزاع مجمّد ولا يمكن استرداده مباشرة؛ يتم الحسم إدارياً.',
+          });
         }
       }
       console.error('Reject enrollment error:', error);
@@ -2335,17 +2621,27 @@ router.post(
         const lockedSession = await lockSessionRow(tx, target.sessionId);
         if (!lockedSession) throw new Error('NOT_FOUND');
 
+        const now = new Date();
+        const refundCheck = canRefundBeforeExecution({
+          serviceType: 'SESSION_ENROLLMENT',
+          serviceStatus: target.status,
+          sessionStartTime: lockedSession.start_time,
+          now,
+        });
+        if (!refundCheck.allowed && refundCheck.requiresDispute && !isAdmin) {
+          throw new Error(`REQUIRES_DISPUTE:${refundCheck.reason}`);
+        }
+
         const cancelCheck = canCancelSessionEnrollment({
           enrollmentStatus: target.status as SessionEnrollmentStatus,
           sessionStatus: lockedSession.status,
           startTime: lockedSession.start_time,
         });
-        if (!cancelCheck.allowed) {
+        if (!cancelCheck.allowed && !isAdmin) {
           throw new Error(`RULE:${cancelCheck.reason}`);
         }
 
         const wasAccepted = target.status === 'ACCEPTED';
-        const now = new Date();
         const [cancelledRow] = await tx
           .update(sessionEnrollments)
           .set({
@@ -2358,6 +2654,16 @@ router.post(
           })
           .where(eq(sessionEnrollments.id, enrollmentId))
           .returning();
+
+        const refundRes = await refundPurchaseTx(tx, {
+          entityType: 'SESSION_ENROLLMENT',
+          entityId: enrollmentId,
+          actorUserId: req.authUser!.id,
+          reason:
+            (parsed.success && parsed.data.reason?.trim()) ||
+            'إلغاء الطالب حجز الجلسة قبل بدايتها - استرداد كامل',
+          now,
+        });
 
         let nextSessionStatus = lockedSession.status;
         if (wasAccepted && lockedSession.status === 'FULL') {
@@ -2389,16 +2695,22 @@ router.post(
 
         await tx.insert(notifications).values({
           userId: lockedSession.teacher_user_id,
-          type: 'BOOKING',
+          type: 'SESSION_CANCELLED',
           title: 'إلغاء حجز من قِبل الطالب',
           body: `قام ${req.authUser!.fullName} بإلغاء ${
             wasAccepted ? 'حجزه المقبول' : 'طلبه'
           } في جلسة "${lockedSession.title}".`,
-          linkUrl: '/dashboard',
+          linkUrl: `/dashboard?section=manage-sessions&sessionId=${lockedSession.id}`,
+          relatedEntityType: 'TEACHING_SESSION',
+          relatedEntityId: lockedSession.id,
+          senderUserId: req.authUser!.id,
+          sessionId: lockedSession.id,
         });
 
         return {
           enrollment: cancelledRow,
+          payment: refundRes.payment,
+          refunded: refundRes.refunded,
           sessionStatus: nextSessionStatus,
         };
       });
@@ -2414,12 +2726,105 @@ router.post(
             .status(403)
             .json({ error: 'ممنوع: لا يمكنك إلغاء حجز طالب آخر.' });
         }
+        if (error.message === 'ALREADY_REFUNDED') {
+          return res.status(409).json({ error: 'تم استرداد هذا الطلب مسبقاً.' });
+        }
+        if (error.message === 'DISPUTE_BLOCKS_DIRECT_REFUND') {
+          return res.status(409).json({
+            error: 'الحجز قيد نزاع مجمّد ولا يمكن استرداده مباشرة؛ يتم الحسم عبر الإدارة.',
+            requiresDispute: true,
+          });
+        }
+        if (error.message.startsWith('REQUIRES_DISPUTE:')) {
+          return res.status(400).json({
+            error: error.message.slice('REQUIRES_DISPUTE:'.length),
+            requiresDispute: true,
+          });
+        }
         if (error.message.startsWith('RULE:')) {
           return res.status(409).json({ error: error.message.slice(5) });
         }
       }
       console.error('Cancel enrollment error:', error);
       res.status(500).json({ error: 'تعذر إلغاء الحجز.' });
+    }
+  }
+);
+
+router.post(
+  '/session-enrollments/:enrollmentId/confirm-completion',
+  requireAuth,
+  async (req: AuthRequest, res) => {
+    try {
+      const enrollmentId = Number(req.params.enrollmentId);
+      if (!Number.isInteger(enrollmentId) || enrollmentId <= 0) {
+        return res.status(400).json({ error: 'معرف الحجز غير صالح.' });
+      }
+      const isAdmin = req.authUser!.roles.includes('ADMIN');
+
+      const result = await db.transaction(async (tx) => {
+        const [target] = await tx
+          .select()
+          .from(sessionEnrollments)
+          .where(eq(sessionEnrollments.id, enrollmentId))
+          .limit(1);
+        if (!target) throw new Error('NOT_FOUND');
+
+        if (target.studentUserId !== req.authUser!.id && !isAdmin) {
+          throw new Error('FORBIDDEN');
+        }
+        if (target.status !== 'ACCEPTED') {
+          throw new Error('INVALID_STATE');
+        }
+
+        const now = new Date();
+        const [updated] = await tx
+          .update(sessionEnrollments)
+          .set({
+            completedAt: target.completedAt ?? now,
+            studentConfirmedCompletionAt: target.studentConfirmedCompletionAt ?? now,
+            updatedAt: now,
+          })
+          .where(eq(sessionEnrollments.id, enrollmentId))
+          .returning();
+
+        const rel = await releasePaymentEarningsTx(tx, {
+          entityType: 'SESSION_ENROLLMENT',
+          entityId: enrollmentId,
+          actorUserId: req.authUser!.id,
+          reason: isAdmin
+            ? 'اعتماد إداري لإتمام الحصة وتحرير الأرباح'
+            : 'تأكيد الطالب إتمام الحصة التعليمية وتحرير أرباح المعلم',
+          now,
+        });
+
+        return {
+          enrollment: updated,
+          payment: rel.payment,
+          earningsReleased: rel.released,
+        };
+      });
+
+      res.json(result);
+    } catch (error) {
+      if (error instanceof Error) {
+        if (error.message === 'NOT_FOUND') {
+          return res.status(404).json({ error: 'الحجز غير موجود.' });
+        }
+        if (error.message === 'FORBIDDEN') {
+          return res.status(403).json({ error: 'غير مصرح لك بتأكيد إتمام هذه الحصة.' });
+        }
+        if (error.message === 'INVALID_STATE') {
+          return res.status(409).json({ error: 'يمكن تأكيد الإتمام للحجوزات المقبولة فقط.' });
+        }
+        if (error.message === 'DISPUTE_BLOCKS_RELEASE') {
+          return res.status(409).json({
+            error: 'يوجد نزاع مفتوح يمنع تحرير الأرباح حتى تحسمه الإدارة.',
+          });
+        }
+      }
+      console.error('Confirm session completion error:', error);
+      res.status(500).json({ error: 'تعذر تأكيد إتمام الحصة.' });
     }
   }
 );
