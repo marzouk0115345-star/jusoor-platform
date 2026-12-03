@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { JUSOOR_TRANSITION } from '../ui/MotionPrimitives';
 import {
   apiFetch,
   formatCurrencyPrice,
@@ -39,6 +41,7 @@ export function CourseEditorModal({
   onSaved,
 }: CourseEditorModalProps) {
   const { taxonomy } = useAuth();
+  const reduced = useReducedMotion();
 
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
@@ -172,7 +175,14 @@ export function CourseEditorModal({
       });
   }, [open, showCurriculum, curriculum]);
 
-  if (!open) return null;
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && savingMode === null) onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, savingMode, onClose]);
 
   const systemsForStage = (curriculum?.systems || []).filter(
     (s) => !stageId || s.stageId === Number(stageId)
@@ -286,24 +296,39 @@ export function CourseEditorModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-[#102A43]/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="course-editor-modal-title"
-    >
-      <div className="jusoor-card w-full max-w-4xl p-4 sm:p-6 my-auto max-h-[92vh] overflow-y-auto space-y-5">
-        <div className="flex items-center justify-between pb-3 border-b border-[#DCE5F0]">
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          className="fixed inset-0 z-50 bg-[#102A43]/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="course-editor-modal-title"
+          initial={reduced ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={reduced ? undefined : { opacity: 0 }}
+          transition={JUSOOR_TRANSITION.fast}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && savingMode === null) onClose();
+          }}
+        >
+          <motion.div
+            className="jusoor-card w-full max-w-4xl p-4 sm:p-6 my-auto max-h-[92vh] overflow-y-auto space-y-5 shadow-xl"
+            initial={reduced ? false : { opacity: 0, scale: 0.97, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={reduced ? undefined : { opacity: 0, scale: 0.98, y: 6 }}
+            transition={JUSOOR_TRANSITION.standard}
+          >
+        <div className="flex items-center justify-between pb-3.5 border-b border-[#DCE5F0]">
           <div>
             <h2
               id="course-editor-modal-title"
-              className="font-display text-lg font-bold text-[#102A43] m-0"
+              className="jusoor-card-title text-[#102A43] m-0"
             >
               {initialCourse
                 ? `تعديل الدورة: ${initialCourse.title}`
                 : 'إنشاء دورة تدريبية جديدة'}
             </h2>
-            <p className="text-xs text-[#64748B] m-0 mt-0.5">
+            <p className="text-sm text-[#64748B] m-0 mt-1 leading-relaxed">
               ارفع صورة الغلاف، وأدخل المجال يدوياً، وأنشئ دروس الدورة كاملة مع إمكانية الحفظ كمسودة أو النشر الفوري.
             </p>
           </div>
@@ -311,7 +336,7 @@ export function CourseEditorModal({
             type="button"
             onClick={onClose}
             aria-label="إغلاق"
-            className="w-8 h-8 rounded-lg text-[#64748B] hover:bg-[#EEF4FA] inline-flex items-center justify-center cursor-pointer shrink-0"
+            className="w-9 h-9 rounded-lg text-[#64748B] hover:bg-[#EEF4FA] inline-flex items-center justify-center cursor-pointer shrink-0"
           >
             <i className="bi bi-x-lg" aria-hidden="true" />
           </button>
@@ -333,8 +358,8 @@ export function CourseEditorModal({
           className="space-y-5"
         >
           {/* Section 1: Cover Image */}
-          <div className="space-y-2">
-            <div className="text-xs font-bold text-[#0F766E]">
+          <div className="space-y-2.5">
+            <div className="text-sm font-bold text-[#0F766E]">
               1. صورة غلاف الدورة
             </div>
             <CourseImageUploadField
@@ -362,14 +387,14 @@ export function CourseEditorModal({
           </div>
 
           {/* Section 2: Course Info & Manual Field Input */}
-          <div className="space-y-3 pt-2 border-t border-[#EDF2F7]">
-            <div className="text-xs font-bold text-[#0F766E]">
+          <div className="space-y-3.5 pt-3 border-t border-[#EDF2F7]">
+            <div className="text-sm font-bold text-[#0F766E]">
               2. المعلومات الأساسية والمجال التعليمي
             </div>
 
             <div className="row g-3">
               <div className="col-12 col-md-7">
-                <label className="block text-xs font-bold text-[#102A43] mb-1">
+                <label className="block text-[15px] font-bold text-[#102A43] mb-1.5">
                   عنوان الدورة *
                 </label>
                 <input
@@ -378,19 +403,19 @@ export function CourseEditorModal({
                   onChange={(e) => setTitle(e.target.value)}
                   data-testid="course-title-input"
                   placeholder="مثال: مسار أساسيات الأمن السيبراني وتطبيقاته"
-                  className={`jusoor-input w-full px-3 py-2 text-sm ${
+                  className={`jusoor-input w-full px-3.5 py-2.5 text-[15px] ${
                     fieldErrors.title ? 'border-[#FCA5A5]' : ''
                   }`}
                 />
                 {fieldErrors.title && (
-                  <p className="text-[11px] text-[#991B1B] mt-1 mb-0">
+                  <p className="text-sm text-[#991B1B] mt-1 mb-0">
                     {fieldErrors.title}
                   </p>
                 )}
               </div>
 
               <div className="col-12 col-md-5">
-                <label className="block text-xs font-bold text-[#102A43] mb-1">
+                <label className="block text-[15px] font-bold text-[#102A43] mb-1.5">
                   المجال / التخصص التعليمي (كتابة يدوية) *
                 </label>
                 <input
@@ -399,32 +424,32 @@ export function CourseEditorModal({
                   onChange={(e) => setCustomFieldName(e.target.value)}
                   data-testid="course-manual-field-input"
                   placeholder="مثال: الأمن السيبراني، تطوير الويب، AI & Systems"
-                  className={`jusoor-input w-full px-3 py-2 text-sm ${
+                  className={`jusoor-input w-full px-3.5 py-2.5 text-[15px] ${
                     fieldErrors.customFieldName ? 'border-[#FCA5A5]' : ''
                   }`}
                 />
-                <div className="flex flex-wrap items-center gap-1 mt-1.5">
-                  <span className="text-[10px] text-[#64748B]">اقتراحات سريعة:</span>
+                <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                  <span className="text-sm text-[#64748B]">اقتراحات سريعة:</span>
                   {SUGGESTED_FIELD_EXAMPLES.slice(0, 4).map((example) => (
                     <button
                       key={example}
                       type="button"
                       onClick={() => setCustomFieldName(example)}
-                      className="text-[10px] px-2 py-0.5 rounded bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#334155] cursor-pointer"
+                      className="text-sm px-2.5 py-0.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#334155] cursor-pointer"
                     >
                       {example}
                     </button>
                   ))}
                 </div>
                 {fieldErrors.customFieldName && (
-                  <p className="text-[11px] text-[#991B1B] mt-1 mb-0">
+                  <p className="text-sm text-[#991B1B] mt-1 mb-0">
                     {fieldErrors.customFieldName}
                   </p>
                 )}
               </div>
 
               <div className="col-12 col-md-6">
-                <label className="block text-xs font-bold text-[#102A43] mb-1">
+                <label className="block text-[15px] font-bold text-[#102A43] mb-1.5">
                   عنوان فرعي مختصر (اختياري)
                 </label>
                 <input
@@ -433,12 +458,12 @@ export function CourseEditorModal({
                   onChange={(e) => setSubtitle(e.target.value)}
                   data-testid="course-subtitle-input"
                   placeholder="ملخص سريع يظهر في بطاقة الدورة (يُستخرج تلقائياً إن تُرك فارغاً)"
-                  className="jusoor-input w-full px-3 py-2 text-sm"
+                  className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                 />
               </div>
 
               <div className="col-12 col-md-6">
-                <label className="block text-xs font-bold text-[#102A43] mb-1">
+                <label className="block text-[15px] font-bold text-[#102A43] mb-1.5">
                   الفئة المستهدفة (اختياري)
                 </label>
                 <input
@@ -447,12 +472,12 @@ export function CourseEditorModal({
                   onChange={(e) => setTargetAudience(e.target.value)}
                   data-testid="course-target-audience-input"
                   placeholder="مثال: طلاب الثانوية، المبتدئون في البرمجة، مهندسو الشبكات"
-                  className="jusoor-input w-full px-3 py-2 text-sm"
+                  className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                 />
               </div>
 
               <div className="col-12">
-                <label className="block text-xs font-bold text-[#102A43] mb-1">
+                <label className="block text-[15px] font-bold text-[#102A43] mb-1.5">
                   الوصف الكامل وأهداف الدورة *
                 </label>
                 <textarea
@@ -461,12 +486,12 @@ export function CourseEditorModal({
                   onChange={(e) => setDescription(e.target.value)}
                   data-testid="course-description-input"
                   placeholder="اشرح ماذا سيتعلم الطالب في هذه الدورة، والمتطلبات المسبقة، والمخرجات العملية..."
-                  className={`jusoor-textarea w-full px-3 py-2 text-sm ${
+                  className={`jusoor-textarea w-full px-3.5 py-2.5 text-[15px] ${
                     fieldErrors.description ? 'border-[#FCA5A5]' : ''
                   }`}
                 />
                 {fieldErrors.description && (
-                  <p className="text-[11px] text-[#991B1B] mt-1 mb-0">
+                  <p className="text-sm text-[#991B1B] mt-1 mb-0">
                     {fieldErrors.description}
                   </p>
                 )}
@@ -475,15 +500,15 @@ export function CourseEditorModal({
           </div>
 
           {/* Section 3: Pricing, Level & Optional Curriculum Link */}
-          <div className="space-y-3 pt-2 border-t border-[#EDF2F7]">
+          <div className="space-y-3.5 pt-3 border-t border-[#EDF2F7]">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs font-bold text-[#0F766E]">
+              <div className="text-sm font-bold text-[#0F766E]">
                 3. التسعير والمستوى والتصنيف الدراسي
               </div>
               <button
                 type="button"
                 onClick={() => setShowCurriculum((v) => !v)}
-                className="text-[11px] font-semibold text-[#247BA0] hover:underline cursor-pointer"
+                className="text-sm font-semibold text-[#247BA0] hover:underline cursor-pointer"
               >
                 {showCurriculum
                   ? 'إخفاء ربط المنهج الدراسي المصري'
@@ -491,9 +516,9 @@ export function CourseEditorModal({
               </button>
             </div>
 
-            <div className="row g-2.5">
+            <div className="row g-3">
               <div className="col-6 col-md-3">
-                <label className="block text-xs font-bold text-[#102A43] mb-1">
+                <label className="block text-[15px] font-bold text-[#102A43] mb-1.5">
                   المستوى
                 </label>
                 <select
@@ -503,7 +528,7 @@ export function CourseEditorModal({
                       e.target.value as 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED'
                     )
                   }
-                  className="jusoor-select w-full px-3 py-2 text-sm"
+                  className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                 >
                   <option value="BEGINNER">مبتدئ</option>
                   <option value="INTERMEDIATE">متوسط</option>
@@ -512,7 +537,7 @@ export function CourseEditorModal({
               </div>
 
               <div className="col-6 col-md-3">
-                <label className="block text-xs font-bold text-[#102A43] mb-1">
+                <label className="block text-[15px] font-bold text-[#102A43] mb-1.5">
                   السعر (0 للمجانية)
                 </label>
                 <input
@@ -522,18 +547,18 @@ export function CourseEditorModal({
                   value={price}
                   onChange={(e) => setPrice(e.target.value)}
                   data-testid="course-price-input"
-                  className="jusoor-input w-full px-3 py-2 text-sm font-mono-num"
+                  className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
                 />
               </div>
 
               <div className="col-4 col-md-2">
-                <label className="block text-xs font-bold text-[#102A43] mb-1">
+                <label className="block text-[15px] font-bold text-[#102A43] mb-1.5">
                   العملة
                 </label>
                 <select
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value)}
-                  className="jusoor-select w-full px-2.5 py-2 text-sm"
+                  className="jusoor-select w-full px-3 py-2.5 text-[15px]"
                 >
                   <option value="EGP">EGP (ج.م)</option>
                   <option value="SAR">SAR (ر.س)</option>
@@ -542,7 +567,7 @@ export function CourseEditorModal({
               </div>
 
               <div className="col-4 col-md-2">
-                <label className="block text-xs font-bold text-[#102A43] mb-1">
+                <label className="block text-[15px] font-bold text-[#102A43] mb-1.5">
                   أقصى عدد طلاب
                 </label>
                 <input
@@ -552,12 +577,12 @@ export function CourseEditorModal({
                   value={maxStudents}
                   onChange={(e) => setMaxStudents(e.target.value)}
                   placeholder="مفتوح"
-                  className="jusoor-input w-full px-2.5 py-2 text-sm font-mono-num"
+                  className="jusoor-input w-full px-3 py-2.5 text-[15px] font-mono-num"
                 />
               </div>
 
               <div className="col-4 col-md-2">
-                <label className="block text-xs font-bold text-[#102A43] mb-1">
+                <label className="block text-[15px] font-bold text-[#102A43] mb-1.5">
                   التسجيل
                 </label>
                 <select
@@ -567,7 +592,7 @@ export function CourseEditorModal({
                       e.target.value as 'OPEN' | 'PAUSED' | 'CLOSED'
                     )
                   }
-                  className="jusoor-select w-full px-2.5 py-2 text-sm"
+                  className="jusoor-select w-full px-3 py-2.5 text-[15px]"
                 >
                   <option value="OPEN">مفتوح</option>
                   <option value="PAUSED">متوقف مؤقتاً</option>
@@ -577,15 +602,15 @@ export function CourseEditorModal({
             </div>
 
             {showCurriculum && (
-              <div className="p-3 rounded-xl bg-[#F8FBFF] border border-[#DCE5F0] row g-2.5">
+              <div className="p-4 rounded-xl bg-[#F8FBFF] border border-[#DCE5F0] row g-3">
                 <div className="col-12 col-sm-6 col-md-4">
-                  <label className="block text-[11px] font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     المادة الدراسية
                   </label>
                   <select
                     value={subjectId}
                     onChange={(e) => setSubjectId(e.target.value)}
-                    className="jusoor-select w-full px-2.5 py-1.5 text-xs sm:text-sm"
+                    className="jusoor-select w-full px-3 py-2 text-[15px]"
                   >
                     <option value="">غير محدد</option>
                     {taxonomy?.subjects.map((s) => (
@@ -597,7 +622,7 @@ export function CourseEditorModal({
                 </div>
 
                 <div className="col-12 col-sm-6 col-md-4">
-                  <label className="block text-[11px] font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     المرحلة التعليمية
                   </label>
                   <select
@@ -609,7 +634,7 @@ export function CourseEditorModal({
                       setDivisionId('');
                       setPathwayId('');
                     }}
-                    className="jusoor-select w-full px-2.5 py-1.5 text-xs sm:text-sm"
+                    className="jusoor-select w-full px-3 py-2 text-[15px]"
                   >
                     <option value="">كل المراحل / غير محدد</option>
                     {(curriculum?.stages || taxonomy?.stages || []).map((st) => (
@@ -621,7 +646,7 @@ export function CourseEditorModal({
                 </div>
 
                 <div className="col-12 col-sm-6 col-md-4">
-                  <label className="block text-[11px] font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     النظام التعليمي
                   </label>
                   <select
@@ -632,7 +657,7 @@ export function CourseEditorModal({
                       setDivisionId('');
                       setPathwayId('');
                     }}
-                    className="jusoor-select w-full px-2.5 py-1.5 text-xs sm:text-sm"
+                    className="jusoor-select w-full px-3 py-2 text-[15px]"
                   >
                     <option value="">عام</option>
                     {systemsForStage.map((sys) => (
@@ -644,7 +669,7 @@ export function CourseEditorModal({
                 </div>
 
                 <div className="col-12 col-sm-6 col-md-4">
-                  <label className="block text-[11px] font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     الصف الدراسي
                   </label>
                   <select
@@ -654,7 +679,7 @@ export function CourseEditorModal({
                       setDivisionId('');
                       setPathwayId('');
                     }}
-                    className="jusoor-select w-full px-2.5 py-1.5 text-xs sm:text-sm"
+                    className="jusoor-select w-full px-3 py-2 text-[15px]"
                   >
                     <option value="">غير محدد</option>
                     {gradesForSystem.map((g) => (
@@ -667,13 +692,13 @@ export function CourseEditorModal({
 
                 {divisionsForGrade.length > 0 && (
                   <div className="col-12 col-sm-6 col-md-4">
-                    <label className="block text-[11px] font-bold text-[#102A43] mb-1">
+                    <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                       الشعبة (الثانوية العامة)
                     </label>
                     <select
                       value={divisionId}
                       onChange={(e) => setDivisionId(e.target.value)}
-                      className="jusoor-select w-full px-2.5 py-1.5 text-xs sm:text-sm"
+                      className="jusoor-select w-full px-3 py-2 text-[15px]"
                     >
                       <option value="">اختر الشعبة</option>
                       {divisionsForGrade.map((d) => (
@@ -687,13 +712,13 @@ export function CourseEditorModal({
 
                 {pathwaysForGrade.length > 0 && (
                   <div className="col-12 col-sm-6 col-md-4">
-                    <label className="block text-[11px] font-bold text-[#102A43] mb-1">
+                    <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                       المسار (البكالوريا)
                     </label>
                     <select
                       value={pathwayId}
                       onChange={(e) => setPathwayId(e.target.value)}
-                      className="jusoor-select w-full px-2.5 py-1.5 text-xs sm:text-sm"
+                      className="jusoor-select w-full px-3 py-2 text-[15px]"
                     >
                       <option value="">اختر المسار</option>
                       {pathwaysForGrade.map((p) => (
@@ -709,8 +734,8 @@ export function CourseEditorModal({
           </div>
 
           {/* Section 4: Multiple Lessons Builder */}
-          <div className="space-y-2 pt-2 border-t border-[#EDF2F7]">
-            <div className="text-xs font-bold text-[#0F766E]">
+          <div className="space-y-2.5 pt-3 border-t border-[#EDF2F7]">
+            <div className="text-sm font-bold text-[#0F766E]">
               4. بناء محتوى الدورة والدروس
             </div>
             <CourseLessonsEditor
@@ -722,7 +747,7 @@ export function CourseEditorModal({
           </div>
 
           {/* Review Summary + Footer Actions */}
-          <div className="p-3 rounded-xl bg-[#F8FBFF] border border-[#DCE5F0] flex flex-wrap items-center justify-between gap-3 text-xs text-[#172B4D]">
+          <div className="p-3.5 rounded-xl bg-[#F8FBFF] border border-[#DCE5F0] flex flex-wrap items-center justify-between gap-3 text-sm text-[#172B4D]">
             <div className="flex flex-wrap items-center gap-3">
               <span>
                 <strong>المجال:</strong>{' '}
@@ -745,12 +770,12 @@ export function CourseEditorModal({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-[#DCE5F0]">
+          <div className="flex flex-wrap items-center justify-end gap-3 pt-3 border-t border-[#DCE5F0]">
             <button
               type="button"
               onClick={onClose}
               disabled={savingMode !== null}
-              className="btn-jusoor-outline px-4 py-2 text-xs sm:text-sm cursor-pointer disabled:opacity-60"
+              className="btn-jusoor-outline px-4 py-2.5 text-[15px] cursor-pointer disabled:opacity-60"
             >
               إلغاء
             </button>
@@ -759,7 +784,7 @@ export function CourseEditorModal({
               disabled={savingMode !== null}
               onClick={() => void handleSubmit('DRAFT')}
               data-testid="save-course-draft-btn"
-              className="btn-jusoor-outline px-4 py-2 text-xs sm:text-sm cursor-pointer disabled:opacity-60"
+              className="btn-jusoor-outline px-4 py-2.5 text-[15px] cursor-pointer disabled:opacity-60"
             >
               {savingMode === 'DRAFT' ? 'جارٍ الحفظ...' : 'حفظ كمسودة'}
             </button>
@@ -767,13 +792,15 @@ export function CourseEditorModal({
               type="submit"
               disabled={savingMode !== null}
               data-testid="publish-course-btn"
-              className="btn-jusoor-primary px-5 py-2 text-xs sm:text-sm cursor-pointer disabled:opacity-60"
+              className="btn-jusoor-primary px-5 py-2.5 text-[15px] cursor-pointer disabled:opacity-60"
             >
               {savingMode === 'PUBLISHED' ? 'جارٍ النشر...' : 'نشر الدورة'}
             </button>
           </div>
         </form>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

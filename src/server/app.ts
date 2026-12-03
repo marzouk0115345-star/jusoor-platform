@@ -11,6 +11,7 @@ import lessonSessionsRoutes from './routes/lessonSessions.ts';
 import curriculumRoutes from './routes/curriculum.ts';
 import centerDashboardRoutes from './routes/centerDashboard.ts';
 import walletRoutes from './routes/wallet.ts';
+import { checkDatabaseHealth } from '../db/index.ts';
 import { ensureSeeded } from './seed.ts';
 import { resolveSafeUploadPath } from './uploadStorage.ts';
 
@@ -32,7 +33,12 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use(
     cors({
       origin(origin, callback) {
-        if (!origin || allowedOrigins.has(origin) || origin.endsWith('.run.app')) {
+        if (
+          !origin ||
+          allowedOrigins.has(origin) ||
+          origin.endsWith('.run.app') ||
+          origin.endsWith('.up.railway.app')
+        ) {
           callback(null, true);
         } else {
           callback(null, false);
@@ -65,18 +71,26 @@ export function createApp(options: CreateAppOptions = {}): Express {
     });
   }
 
-  // Ensure database is seeded on first API request (lazy, non-blocking at import time)
-  app.use('/api', async (_req, _res, next) => {
-    try {
-      await ensureSeeded();
-    } catch (err) {
-      console.error('Lazy seed check error:', err);
-    }
-    next();
-  });
-
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, service: 'jusoor-api' });
+  });
+
+  app.get('/api/health/db', async (_req, res) => {
+    const status = await checkDatabaseHealth();
+    res.status(status.ok ? 200 : 503).json(status);
+  });
+
+  // Ensure database is seeded on first API request (lazy, non-blocking at import time)
+  app.use('/api', async (_req, _res, next) => {
+    if (process.env.SKIP_AUTO_SEED !== 'true') {
+      try {
+        await ensureSeeded();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error('Lazy seed check error:', msg);
+      }
+    }
+    next();
   });
 
   app.get('/uploads/:category/:filename', (req, res) => {

@@ -1,4 +1,5 @@
 import { Pool } from 'pg';
+import { resolveDbConnectionConfig } from '../db/connectionConfig.ts';
 
 const SAFE_IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
@@ -25,11 +26,14 @@ export function assertSafeTestEnvironment(): void {
 }
 
 function createMaintenancePool(): Pool {
+  const conn = resolveDbConnectionConfig({ env: process.env, admin: true });
   return new Pool({
-    host: process.env.SQL_HOST,
-    user: process.env.SQL_ADMIN_USER || process.env.SQL_USER,
-    password: process.env.SQL_ADMIN_PASSWORD || process.env.SQL_PASSWORD,
-    database: process.env.SQL_DB_NAME,
+    host: conn.host,
+    ...(conn.port !== undefined ? { port: conn.port } : {}),
+    user: conn.user,
+    password: conn.password,
+    database: conn.database,
+    ssl: conn.ssl,
     max: 4,
     connectionTimeoutMillis: 15000,
   });

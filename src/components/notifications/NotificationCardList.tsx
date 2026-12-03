@@ -90,16 +90,16 @@ export function NotificationCardList({
 
   if (notifications.length === 0) {
     return (
-      <p className="text-xs text-[#64748B] m-0 py-2">
+      <p className="text-sm text-[#64748B] m-0 py-2">
         لا توجد إشعارات حالياً.
       </p>
     );
   }
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-3">
       {unreadCount > 0 && (
-        <div className="flex items-center justify-between gap-2 text-[11px]">
+        <div className="flex items-center justify-between gap-2 text-sm">
           <span className="font-semibold text-[#0F766E]">
             {unreadCount} إشعارات غير مقروءة
           </span>
@@ -117,7 +117,7 @@ export function NotificationCardList({
       {localError && (
         <div
           role="alert"
-          className="p-2.5 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] text-xs space-y-1.5"
+          className="p-3 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] text-sm space-y-1.5"
         >
           <div className="font-semibold">{localError.message}</div>
           {localError.fallbackUrl && (
@@ -129,7 +129,7 @@ export function NotificationCardList({
                 if (onNavigate) onNavigate(url);
                 else navigate(url);
               }}
-              className="text-[11px] font-bold text-[#0F766E] hover:underline cursor-pointer"
+              className="text-sm font-bold text-[#0F766E] hover:underline cursor-pointer"
             >
               الانتقال إلى الصفحة البديلة
             </button>
@@ -137,7 +137,7 @@ export function NotificationCardList({
         </div>
       )}
 
-      <div className="space-y-2">
+      <div className="space-y-2.5">
         {notifications.map((n) => {
           const meta = getNotificationVisualMeta(n.type);
           const isOpening = openingId === n.id;
@@ -149,8 +149,8 @@ export function NotificationCardList({
               disabled={isOpening}
               onClick={() => void handleOpenNotification(n)}
               data-testid={`notification-card-${n.id}`}
-              className={`w-full text-start rounded-xl border transition-all cursor-pointer flex items-start gap-2.5 ${
-                compact ? 'p-2.5' : 'p-3'
+              className={`w-full text-start rounded-xl border transition-all cursor-pointer flex items-start gap-3 ${
+                compact ? 'p-3' : 'p-3.5 sm:p-4'
               } ${
                 n.isRead
                   ? 'bg-white border-[#DCE5F0] hover:bg-[#F8FBFF]'
@@ -158,18 +158,18 @@ export function NotificationCardList({
               }`}
             >
               <div
-                className={`w-8 h-8 rounded-lg border ${meta.bgClass} ${meta.borderClass} flex items-center justify-center shrink-0 mt-0.5`}
+                className={`w-9 h-9 rounded-lg border ${meta.bgClass} ${meta.borderClass} flex items-center justify-center shrink-0 mt-0.5`}
               >
                 <i
-                  className={`bi ${meta.iconClass} ${meta.colorClass} text-sm`}
+                  className={`bi ${meta.iconClass} ${meta.colorClass} text-base`}
                   aria-hidden="true"
                 />
               </div>
 
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-sm">
                   <span
-                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${meta.bgClass} ${meta.borderClass} ${meta.colorClass}`}
+                    className={`font-bold ${meta.colorClass}`}
                   >
                     {meta.badgeTextAr}
                   </span>
@@ -180,7 +180,7 @@ export function NotificationCardList({
                         className="w-2 h-2 rounded-full bg-[#20B8A6] inline-block"
                       />
                     )}
-                    <span className="text-[10px] text-[#64748B] font-mono-num">
+                    <span className="text-sm text-[#64748B] font-mono-num">
                       {new Date(n.createdAt).toLocaleDateString('ar-EG', {
                         month: 'short',
                         day: 'numeric',
@@ -190,21 +190,21 @@ export function NotificationCardList({
                 </div>
 
                 <div
-                  className={`text-xs leading-snug ${
+                  className={`text-[15px] leading-snug ${
                     n.isRead
                       ? 'font-semibold text-[#1E293B]'
-                      : 'font-extrabold text-[#102A43]'
+                      : 'font-bold text-[#102A43]'
                   }`}
                 >
                   {n.title}
                 </div>
 
-                <p className="text-[11px] text-[#475569] leading-relaxed m-0 line-clamp-2">
+                <p className="text-sm text-[#475569] leading-relaxed m-0 line-clamp-2">
                   {n.body}
                 </p>
 
                 {(n.senderName || n.entityLabel) && (
-                  <div className="text-[10px] text-[#64748B] truncate pt-0.5">
+                  <div className="text-sm text-[#64748B] truncate pt-0.5">
                     {n.senderName ? `من: ${n.senderName}` : ''}
                     {n.senderName && n.entityLabel ? ' · ' : ''}
                     {n.entityLabel || ''}
@@ -212,7 +212,7 @@ export function NotificationCardList({
                 )}
 
                 {n.available === false && (
-                  <div className="text-[10px] font-semibold text-[#B45309]">
+                  <div className="text-sm font-semibold text-[#B45309]">
                     العنصر المرتبط غير متاح حالياً
                   </div>
                 )}
@@ -221,7 +221,7 @@ export function NotificationCardList({
               <i
                 className={`bi ${
                   isOpening ? 'bi-hourglass-split' : 'bi-chevron-left'
-                } text-xs text-[#64748B] shrink-0 mt-1`}
+                } text-sm text-[#64748B] shrink-0 mt-1`}
                 aria-hidden="true"
               />
             </button>

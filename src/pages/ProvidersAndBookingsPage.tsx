@@ -4,6 +4,7 @@ import {
   apiFetch,
   ApiError,
   BOOKING_STATUS_LABELS_AR,
+  buildCheckoutPath,
   createIdempotencyKey,
   SERVICE_TYPE_LABELS_AR,
   formatVirtualCredits,
@@ -14,12 +15,18 @@ import {
   type WalletPaymentItem,
 } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { TeacherSessionsBookingSection } from '../components/TeacherSessionsBookingSection';
 import { OpenDisputeModal } from '../components/wallet/OpenDisputeModal';
 import { PageHeader } from '../components/ui/PageHeader';
 import { StateBanner } from '../components/ui/StateBanner';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton';
+import {
+  MotionModal,
+  StaggerGrid,
+  StaggerItem,
+} from '../components/ui/MotionPrimitives';
 
 interface SlotItem {
   id: number;
@@ -68,6 +75,7 @@ interface BookingItem {
 
 export function ProvidersAndBookingsPage() {
   const { user, openAuthModal, locale, refreshUser } = useAuth();
+  const { showToast } = useToast();
   const isAr = locale === 'ar';
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -206,6 +214,24 @@ export function ProvidersAndBookingsPage() {
   const handleBookSlot = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedSlot) return;
+    if (!user) {
+      openAuthModal();
+      return;
+    }
+    const priceNum = Number(selectedSlot.provider.hourlyRate || 0);
+    if (priceNum > 0) {
+      const targetUrl = buildCheckoutPath({
+        type: 'BOOKING',
+        availabilityId: selectedSlot.slot.id,
+        topic,
+        notes,
+      });
+      setSelectedSlot(null);
+      setTopic('');
+      setNotes('');
+      navigate(targetUrl);
+      return;
+    }
     setError(null);
     setFeedback(null);
     try {
@@ -221,13 +247,16 @@ export function ProvidersAndBookingsPage() {
       setSelectedSlot(null);
       setTopic('');
       setNotes('');
-      setFeedback(
-        'تم إرسال طلب الحجز وخصم التكلفة من محفظتك الافتراضية إلى الضمان بنجاح.'
-      );
+      const msg =
+        'تم إرسال طلب الحجز وخصم التكلفة من محفظتك الافتراضية إلى الضمان بنجاح.';
+      setFeedback(msg);
+      showToast('success', msg);
       await loadData();
       await refreshUser();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر إتمام الحجز');
+      const errMsg = err instanceof Error ? err.message : 'تعذر إتمام الحجز';
+      setError(errMsg);
+      showToast('error', errMsg);
     }
   };
 
@@ -246,10 +275,14 @@ export function ProvidersAndBookingsPage() {
           serviceType: slotServiceType,
         }),
       });
-      setFeedback('تمت إضافة وقت التفرغ الجديد لجدولك.');
+      const msg = 'تمت إضافة وقت التفرغ الجديد لجدولك.';
+      setFeedback(msg);
+      showToast('success', msg);
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر إضافة الموعد');
+      const errMsg = err instanceof Error ? err.message : 'تعذر إضافة الموعد';
+      setError(errMsg);
+      showToast('error', errMsg);
     }
   };
 
@@ -265,17 +298,17 @@ export function ProvidersAndBookingsPage() {
         method: 'PATCH',
         body: JSON.stringify({ status }),
       });
+      let msg = 'تم تحديث حالة الحجز.';
       if (res.deliveryMarked) {
-        setFeedback(
-          'تم تسجيل تقديم الجلسة. بانتظار تأكيد الطالب لتحرير الأرباح فوراً أو سيتم التحرير تلقائياً بعد 7 أيام.'
-        );
+        msg =
+          'تم تسجيل تقديم الجلسة. بانتظار تأكيد الطالب لتحرير الأرباح فوراً أو سيتم التحرير تلقائياً بعد 7 أيام.';
       } else if (res.earningsReleased) {
-        setFeedback('تم تأكيد إتمام الجلسة وتحرير الأرباح الافتراضية لمقدّم الخدمة.');
+        msg = 'تم تأكيد إتمام الجلسة وتحرير الأرباح الافتراضية لمقدّم الخدمة.';
       } else if (res.refunded) {
-        setFeedback('تم إلغاء الحجز واسترداد المبلغ الافتراضي بالكامل إلى محفظة الطالب.');
-      } else {
-        setFeedback('تم تحديث حالة الحجز.');
+        msg = 'تم إلغاء الحجز واسترداد المبلغ الافتراضي بالكامل إلى محفظة الطالب.';
       }
+      setFeedback(msg);
+      showToast('success', msg);
       await loadData();
       await refreshUser();
     } catch (err) {
@@ -288,7 +321,9 @@ export function ProvidersAndBookingsPage() {
         });
         return;
       }
-      setError(err instanceof Error ? err.message : 'تعذر تحديث الحجز');
+      const errMsg = err instanceof Error ? err.message : 'تعذر تحديث الحجز';
+      setError(errMsg);
+      showToast('error', errMsg);
     }
   };
 
@@ -314,7 +349,7 @@ export function ProvidersAndBookingsPage() {
                 key={item.code}
                 type="button"
                 onClick={() => setTypeFilter(item.code)}
-                className={`jusoor-tab-btn px-3 py-1.5 text-xs whitespace-nowrap cursor-pointer ${
+                className={`jusoor-tab-btn px-3.5 py-2 text-[15px] whitespace-nowrap cursor-pointer ${
                   typeFilter === item.code ? 'is-active' : ''
                 }`}
               >
@@ -342,10 +377,10 @@ export function ProvidersAndBookingsPage() {
         )}
 
         {/* Search Filter */}
-        <div className="jusoor-card p-3 p-sm-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="jusoor-card p-4 p-sm-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-md">
             <i
-              className="bi bi-search text-[#64748B] text-sm absolute start-3 top-1/2 -translate-y-1/2"
+              className="bi bi-search text-[#64748B] text-[15px] absolute start-3.5 top-1/2 -translate-y-1/2"
               aria-hidden="true"
             />
             <input
@@ -358,10 +393,10 @@ export function ProvidersAndBookingsPage() {
                   : 'Search by name, subject, or specialization...'
               }
               aria-label={isAr ? 'ابحث في المعلّمين' : 'Search providers'}
-              className="jusoor-input w-full ps-9 pe-3 py-2 text-sm"
+              className="jusoor-input w-full ps-10 pe-3.5 py-2.5 text-[15px]"
             />
           </div>
-          <div className="text-xs text-[#64748B] font-mono-num">
+          <div className="text-sm font-medium text-[#64748B] font-mono-num">
             {filteredProviders.length} {isAr ? 'مقدّم خدمة' : 'providers'}
           </div>
         </div>
@@ -386,7 +421,7 @@ export function ProvidersAndBookingsPage() {
                     handleQueryChange('');
                     setTypeFilter('');
                   }}
-                  className="btn-jusoor-outline px-4 py-2 text-xs cursor-pointer"
+                  className="btn-jusoor-outline px-4 py-2.5 text-[15px] cursor-pointer"
                 >
                   {isAr ? 'عرض جميع المعلّمين' : 'Show All Providers'}
                 </button>
@@ -394,12 +429,12 @@ export function ProvidersAndBookingsPage() {
             }
           />
         ) : (
-          <div className="row g-3 g-md-4">
+          <StaggerGrid className="row g-3 g-md-4">
             {filteredProviders.map((p) => (
-              <div key={p.userId} className="col-12 col-md-6 col-lg-4">
+              <StaggerItem key={p.userId} className="col-12 col-md-6 col-lg-4">
                 <div className="jusoor-card jusoor-card-interactive p-4 sm:p-5 h-full flex flex-col justify-between gap-4">
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between text-xs text-[#64748B]">
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between text-sm text-[#64748B]">
                       <span className="inline-flex items-center gap-1.5">
                         <span>
                           {p.providerType === 'TEACHER'
@@ -420,7 +455,7 @@ export function ProvidersAndBookingsPage() {
                       </span>
                     </div>
 
-                    <h2 className="font-display text-lg font-bold text-[#102A43] m-0">
+                    <h2 className="jusoor-card-title m-0">
                       <Link
                         to={`/instructors/${p.userId}`}
                         className="text-[#102A43] hover:text-[#247BA0]"
@@ -429,16 +464,16 @@ export function ProvidersAndBookingsPage() {
                       </Link>
                     </h2>
 
-                    <div className="text-xs font-semibold text-[#0F766E]">
+                    <div className="text-sm font-semibold text-[#0F766E]">
                       {p.headline}
                     </div>
-                    <p className="text-xs text-[#64748B] leading-relaxed line-clamp-3 m-0">
+                    <p className="text-[15px] text-[#64748B] leading-relaxed line-clamp-3 m-0">
                       {p.bio}
                     </p>
                     <div>
                       <Link
                         to={`/instructors/${p.userId}`}
-                        className="text-xs font-semibold text-[#247BA0] hover:underline"
+                        className="text-sm font-semibold text-[#247BA0] hover:underline"
                       >
                         {isAr ? 'عرض الملف والدورات' : 'View Profile & Courses'}
                       </Link>
@@ -446,11 +481,11 @@ export function ProvidersAndBookingsPage() {
                   </div>
 
                   <div className="space-y-3 pt-3 border-t border-[#EDF2F7]">
-                    <div className="flex items-center justify-between text-xs">
+                    <div className="flex items-center justify-between text-sm">
                       <span className="text-[#64748B] tabular-nums">
                         خبرة {p.yearsExperience} سنوات
                       </span>
-                      <span className="font-mono-num font-bold text-[#102A43]">
+                      <span className="font-mono-num font-bold text-[#102A43] text-[15px]">
                         {Number(p.hourlyRate) <= 0
                           ? isAr
                             ? 'مجانية'
@@ -462,11 +497,11 @@ export function ProvidersAndBookingsPage() {
                     </div>
 
                     {p.availableSlots.length > 0 ? (
-                      <div className="space-y-1.5">
-                        <div className="text-xs font-semibold text-[#172B4D]">
+                      <div className="space-y-2">
+                        <div className="text-sm font-semibold text-[#172B4D]">
                           المواعيد المتاحة للحجز:
                         </div>
-                        <div className="flex flex-wrap gap-1.5">
+                        <div className="flex flex-wrap gap-2">
                           {p.availableSlots.slice(0, 3).map((slot) => (
                             <button
                               key={slot.id}
@@ -478,7 +513,7 @@ export function ProvidersAndBookingsPage() {
                                 }
                                 setSelectedSlot({ slot, provider: p });
                               }}
-                              className="btn-jusoor-outline px-2.5 py-1.5 text-xs font-mono-num cursor-pointer"
+                              className="btn-jusoor-outline px-3 py-1.5 text-sm font-mono-num cursor-pointer"
                             >
                               {slot.slotDate} · {slot.startTime}
                             </button>
@@ -486,7 +521,7 @@ export function ProvidersAndBookingsPage() {
                         </div>
                       </div>
                     ) : (p.openSessionsCount ?? 0) > 0 ? (
-                      <div className="text-xs flex items-center justify-between gap-2 bg-[#E8F8F5] border border-[#99E2D8] rounded-xl px-3 py-2">
+                      <div className="text-sm flex items-center justify-between gap-2 bg-[#E8F8F5] border border-[#99E2D8] rounded-xl px-3.5 py-2.5">
                         <span className="font-semibold text-[#0B4F4A] tabular-nums">
                           متاح {p.openSessionsCount} جلسة للحجز
                         </span>
@@ -498,15 +533,15 @@ export function ProvidersAndBookingsPage() {
                         </Link>
                       </div>
                     ) : (
-                      <div className="text-xs text-[#64748B]">
+                      <div className="text-sm text-[#64748B]">
                         لا توجد مواعيد شاغرة حالياً
                       </div>
                     )}
                   </div>
                 </div>
-              </div>
+              </StaggerItem>
             ))}
-          </div>
+          </StaggerGrid>
         )}
 
         {/* Individual & Group Lesson Sessions Marketplace */}
@@ -517,13 +552,13 @@ export function ProvidersAndBookingsPage() {
         {/* Provider Availability Manager */}
         {isProvider && (
           <section className="jusoor-card p-4 p-sm-5 space-y-4">
-            <h2 className="font-display text-lg font-bold text-[#102A43] flex items-center gap-2 m-0">
+            <h2 className="jusoor-section-title flex items-center gap-2 m-0">
               <i className="bi bi-clock text-[#247BA0]" aria-hidden="true" />
               <span>إدارة أوقات التفرغ الخاصة بك</span>
             </h2>
-            <form onSubmit={handleAddSlot} className="row g-2.5 align-items-end">
+            <form onSubmit={handleAddSlot} className="row g-3 align-items-end">
               <div className="col-6 col-sm-4 col-lg-2">
-                <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                   اليوم
                 </label>
                 <input
@@ -531,11 +566,11 @@ export function ProvidersAndBookingsPage() {
                   required
                   value={dayOfWeek}
                   onChange={(e) => setDayOfWeek(e.target.value)}
-                  className="jusoor-input w-full px-3 py-2 text-sm"
+                  className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                 />
               </div>
               <div className="col-6 col-sm-4 col-lg-2">
-                <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                   التاريخ
                 </label>
                 <input
@@ -543,11 +578,11 @@ export function ProvidersAndBookingsPage() {
                   required
                   value={slotDate}
                   onChange={(e) => setSlotDate(e.target.value)}
-                  className="jusoor-input w-full px-3 py-2 text-sm font-mono-num"
+                  className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
                 />
               </div>
               <div className="col-6 col-sm-4 col-lg-2">
-                <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                   من
                 </label>
                 <input
@@ -555,11 +590,11 @@ export function ProvidersAndBookingsPage() {
                   required
                   value={startTime}
                   onChange={(e) => setStartTime(e.target.value)}
-                  className="jusoor-input w-full px-3 py-2 text-sm font-mono-num"
+                  className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
                 />
               </div>
               <div className="col-6 col-sm-4 col-lg-2">
-                <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                   إلى
                 </label>
                 <input
@@ -567,17 +602,17 @@ export function ProvidersAndBookingsPage() {
                   required
                   value={endTime}
                   onChange={(e) => setEndTime(e.target.value)}
-                  className="jusoor-input w-full px-3 py-2 text-sm font-mono-num"
+                  className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
                 />
               </div>
               <div className="col-6 col-sm-4 col-lg-2">
-                <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                   نوع الجلسة
                 </label>
                 <select
                   value={slotServiceType}
                   onChange={(e) => setSlotServiceType(e.target.value)}
-                  className="jusoor-select w-full px-3 py-2 text-sm"
+                  className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                 >
                   <option value="PRIVATE_LESSON">درس خصوصي</option>
                   <option value="MENTORSHIP">إرشاد مهني</option>
@@ -587,7 +622,7 @@ export function ProvidersAndBookingsPage() {
               <div className="col-6 col-sm-4 col-lg-2">
                 <button
                   type="submit"
-                  className="btn-jusoor-navy w-full py-2 px-3 text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="btn-jusoor-navy w-full py-2.5 px-3.5 text-[15px] inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <i className="bi bi-plus-lg" aria-hidden="true" />
                   <span>إضافة موعد</span>
@@ -600,7 +635,7 @@ export function ProvidersAndBookingsPage() {
                 {mySlots.map((s) => (
                   <div
                     key={s.id}
-                    className={`px-3 py-1.5 rounded-lg border text-xs font-mono-num ${
+                    className={`px-3.5 py-2 rounded-lg border text-sm font-mono-num ${
                       s.isBooked
                         ? 'bg-[#EEF4FA] border-[#DCE5F0] text-[#64748B]'
                         : 'bg-[#E8F8F5] border-[#99E2D8] text-[#0B4F4A]'
@@ -620,12 +655,12 @@ export function ProvidersAndBookingsPage() {
             ref={bookingsSectionRef}
             className="jusoor-card p-4 p-sm-5 space-y-4"
           >
-            <h2 className="font-display text-lg font-bold text-[#102A43] flex items-center gap-2 m-0">
+            <h2 className="jusoor-section-title flex items-center gap-2 m-0">
               <i className="bi bi-calendar-check text-[#247BA0]" aria-hidden="true" />
               <span>حجوزاتي وجلساتي ({bookings.length})</span>
             </h2>
             {bookings.length === 0 ? (
-              <p className="text-sm text-[#64748B] m-0">لا توجد حجوزات حالياً.</p>
+              <p className="text-[15px] text-[#64748B] m-0">لا توجد حجوزات حالياً.</p>
             ) : (
               <div className="divide-y divide-[#EDF2F7]">
                 {bookings.map((b) => {
@@ -635,14 +670,14 @@ export function ProvidersAndBookingsPage() {
                     <div
                       key={b.id}
                       data-booking-id={b.id}
-                      className={`py-3.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl transition-all ${
+                      className={`py-4 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl transition-all ${
                         isHighlighted
-                          ? 'bg-[#F0FDFA] ring-2 ring-[#20B8A6] px-3'
+                          ? 'bg-[#F0FDFA] ring-2 ring-[#20B8A6] px-3.5'
                           : ''
                       }`}
                     >
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2 text-sm text-[#64748B]">
                           <span>
                             {SERVICE_TYPE_LABELS_AR[b.serviceType] || b.serviceType}
                           </span>
@@ -654,7 +689,7 @@ export function ProvidersAndBookingsPage() {
                             <>
                               <span>·</span>
                               <span
-                                className={`px-2 py-0.5 rounded font-bold ${
+                                className={`px-2.5 py-0.5 rounded font-bold text-sm ${
                                   b.payment.status === 'RELEASED'
                                     ? 'bg-[#E8F8F5] text-[#0F766E]'
                                     : b.payment.status === 'FROZEN'
@@ -670,10 +705,10 @@ export function ProvidersAndBookingsPage() {
                             </>
                           )}
                         </div>
-                        <div className="font-bold text-sm text-[#102A43]">
+                        <div className="font-bold text-base text-[#102A43]">
                           {b.topic}
                         </div>
-                        <div className="text-xs text-[#64748B]">
+                        <div className="text-sm text-[#64748B]">
                           الطالب: {b.studentName} · مقدّم الخدمة: {b.providerName} ·{' '}
                           <span className="font-mono-num">{b.scheduledStart}</span> ·{' '}
                           <span className="font-mono-num font-bold text-[#102A43]">
@@ -688,7 +723,7 @@ export function ProvidersAndBookingsPage() {
                           disabled={openingBookingConvId === b.id}
                           onClick={() => void handleOpenBookingConversation(b.id)}
                           data-testid={`booking-chat-btn-${b.id}`}
-                          className="btn-jusoor-outline px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                          className="btn-jusoor-outline px-3.5 py-2 text-[15px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                         >
                           <i className="bi bi-chat-dots-fill text-[#0F766E]" aria-hidden="true" />
                           <span>
@@ -701,7 +736,7 @@ export function ProvidersAndBookingsPage() {
                           <button
                             type="button"
                             onClick={() => handleBookingStatus(b, 'CONFIRMED')}
-                            className="btn-jusoor-primary px-3 py-1.5 text-xs inline-flex items-center gap-1 cursor-pointer"
+                            className="btn-jusoor-primary px-3.5 py-2 text-[15px] inline-flex items-center gap-1 cursor-pointer"
                           >
                             <i className="bi bi-check-lg" aria-hidden="true" />
                             <span>تأكيد</span>
@@ -713,7 +748,7 @@ export function ProvidersAndBookingsPage() {
                             <button
                               type="button"
                               onClick={() => handleBookingStatus(b, 'COMPLETED')}
-                              className="btn-jusoor-navy px-3 py-1.5 text-xs cursor-pointer"
+                              className="btn-jusoor-navy px-3.5 py-2 text-[15px] cursor-pointer"
                             >
                               تأكيد تقديم الجلسة
                             </button>
@@ -725,7 +760,7 @@ export function ProvidersAndBookingsPage() {
                               type="button"
                               onClick={() => handleBookingStatus(b, 'COMPLETED')}
                               data-testid={`booking-confirm-completion-${b.id}`}
-                              className="btn-jusoor-navy px-3 py-1.5 text-xs cursor-pointer"
+                              className="btn-jusoor-navy px-3.5 py-2 text-[15px] cursor-pointer"
                             >
                               تأكيد إتمام الجلسة وتحرير الأرباح
                             </button>
@@ -741,7 +776,7 @@ export function ProvidersAndBookingsPage() {
                               })
                             }
                             data-testid={`booking-open-dispute-${b.id}`}
-                            className="px-3 py-1.5 border border-[#FDE68A] bg-[#FFFBEB] text-[#92400E] hover:bg-[#FEF3C7] text-xs font-semibold rounded-[0.625rem] cursor-pointer"
+                            className="px-3.5 py-2 border border-[#FDE68A] bg-[#FFFBEB] text-[#92400E] hover:bg-[#FEF3C7] text-[15px] font-semibold rounded-[0.625rem] cursor-pointer"
                           >
                             فتح نزاع
                           </button>
@@ -750,7 +785,7 @@ export function ProvidersAndBookingsPage() {
                           <button
                             type="button"
                             onClick={() => handleBookingStatus(b, 'CANCELLED')}
-                            className="btn-jusoor-outline px-3 py-1.5 text-xs cursor-pointer"
+                            className="btn-jusoor-outline px-3.5 py-2 text-[15px] cursor-pointer"
                           >
                             إلغاء واسترداد
                           </button>
@@ -766,17 +801,21 @@ export function ProvidersAndBookingsPage() {
       </div>
 
       {/* Booking Modal */}
-      {selectedSlot && (
-        <div
-          className="fixed inset-0 z-50 bg-[#102A43]/60 backdrop-blur-xs flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="jusoor-card w-full max-w-md p-5 sm:p-6 space-y-4">
-            <h3 className="font-display text-lg font-bold text-[#102A43] m-0">
+      <MotionModal
+        open={Boolean(selectedSlot)}
+        onClose={() => setSelectedSlot(null)}
+        labelledBy="booking-modal-title"
+        maxWidthClass="max-w-md"
+      >
+        {selectedSlot && (
+          <div className="space-y-4">
+            <h3
+              id="booking-modal-title"
+              className="jusoor-card-title m-0"
+            >
               تأكيد حجز جلسة مع {selectedSlot.provider.fullName}
             </h3>
-            <div className="jusoor-subcard p-3 text-xs text-[#64748B] space-y-1">
+            <div className="jusoor-surface-soft p-3.5 text-sm text-[#64748B] space-y-1.5">
               <div>
                 النوع:{' '}
                 {SERVICE_TYPE_LABELS_AR[selectedSlot.slot.serviceType] ||
@@ -786,7 +825,7 @@ export function ProvidersAndBookingsPage() {
                 الموعد: {selectedSlot.slot.dayOfWeek} {selectedSlot.slot.slotDate}{' '}
                 ({selectedSlot.slot.startTime} - {selectedSlot.slot.endTime})
               </div>
-              <div className="font-mono-num font-bold text-[#102A43]">
+              <div className="font-mono-num font-bold text-[#102A43] text-[15px]">
                 التكلفة:{' '}
                 {formatVirtualCredits(
                   selectedSlot.provider.hourlyRate,
@@ -801,9 +840,9 @@ export function ProvidersAndBookingsPage() {
               <div className="text-[#B45309]">{VIRTUAL_WALLET_SHORT_DISCLAIMER_AR}</div>
             </div>
 
-            <form onSubmit={handleBookSlot} className="space-y-3">
+            <form onSubmit={handleBookSlot} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                <label className="block text-[15px] font-semibold text-[#172B4D] mb-1.5">
                   موضوع الجلسة
                 </label>
                 <input
@@ -812,39 +851,41 @@ export function ProvidersAndBookingsPage() {
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
                   placeholder="مثال: مراجعة مشروع React أو خطة تعلّم"
-                  className="jusoor-input w-full px-3 py-2 text-sm"
+                  className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                <label className="block text-[15px] font-semibold text-[#172B4D] mb-1.5">
                   ملاحظات إضافية
                 </label>
                 <textarea
                   rows={2}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="jusoor-textarea w-full px-3 py-2 text-sm"
+                  className="jusoor-textarea w-full px-3.5 py-2.5 text-[15px]"
                 />
               </div>
               <div className="flex items-center gap-2.5 pt-2">
                 <button
                   type="submit"
-                  className="btn-jusoor-primary flex-1 py-2.5 text-sm cursor-pointer"
+                  className="btn-jusoor-primary flex-1 py-2.5 text-[15px] cursor-pointer"
                 >
-                  تأكيد الحجز والدفع من المحفظة
+                  {Number(selectedSlot.provider.hourlyRate || 0) > 0
+                    ? 'الانتقال للدفع وتأكيد الحجز'
+                    : 'تأكيد الحجز المجاني'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedSlot(null)}
-                  className="btn-jusoor-outline px-4 py-2.5 text-sm cursor-pointer"
+                  className="btn-jusoor-outline px-4 py-2.5 text-[15px] cursor-pointer"
                 >
                   إلغاء
                 </button>
               </div>
             </form>
           </div>
-        </div>
-      )}
+        )}
+      </MotionModal>
 
       <OpenDisputeModal
         open={Boolean(disputeTarget)}

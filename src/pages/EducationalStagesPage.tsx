@@ -1,7 +1,8 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   apiFetch,
+  buildCheckoutPath,
   DELIVERY_MODE_LABELS_AR,
   ENROLLMENT_STATUS_LABELS_AR,
   formatSessionDateRange,
@@ -21,11 +22,17 @@ import {
   type DiscoveredTeacherSessionItem,
 } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { SafeImage } from '../components/SafeImage';
 import { PageHeader } from '../components/ui/PageHeader';
 import { StateBanner } from '../components/ui/StateBanner';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton';
+import {
+  MotionModal,
+  StaggerGrid,
+  StaggerItem,
+} from '../components/ui/MotionPrimitives';
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -36,6 +43,8 @@ function getInitials(name: string): string {
 
 export function EducationalStagesPage() {
   const { user, openAuthModal, locale, setLocale } = useAuth();
+  const navigate = useNavigate();
+  const { showToast } = useToast();
   const isAr = locale === 'ar';
 
   const [overview, setOverview] = useState<CurriculumOverviewResponse | null>(null);
@@ -385,6 +394,17 @@ export function EducationalStagesPage() {
   const handleBookSessionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!bookingSession) return;
+    if (Number(bookingSession.session.price || 0) > 0) {
+      const targetUrl = buildCheckoutPath({
+        type: 'SESSION_ENROLLMENT',
+        sessionId: bookingSession.session.id,
+        notes: bookingNotes.trim() || undefined,
+      });
+      setBookingSession(null);
+      setBookingNotes('');
+      navigate(targetUrl);
+      return;
+    }
     setBookingSubmitting(true);
     setBookingError(null);
     setBookingFeedback(null);
@@ -395,20 +415,21 @@ export function EducationalStagesPage() {
       });
       setBookingSession(null);
       setBookingNotes('');
-      setBookingFeedback(
-        isAr
-          ? 'تم إرسال طلب الحجز بنجاح! سيقوم المعلّم بمراجعة الطلب وتأكيد الموعد.'
-          : 'Booking request submitted! The teacher will review and confirm your seat.'
-      );
+      const msg = isAr
+        ? 'تم إرسال طلب الحجز بنجاح! سيقوم المعلّم بمراجعة الطلب وتأكيد الموعد.'
+        : 'Booking request submitted! The teacher will review and confirm your seat.';
+      setBookingFeedback(msg);
+      showToast('success', msg);
       await Promise.all([loadTeachersForSubject(), loadSubjects()]);
     } catch (err) {
-      setBookingError(
+      const msg =
         err instanceof Error
           ? err.message
           : isAr
           ? 'تعذر إرسال طلب الحجز.'
-          : 'Could not submit booking request.'
-      );
+          : 'Could not submit booking request.';
+      setBookingError(msg);
+      showToast('error', msg);
     } finally {
       setBookingSubmitting(false);
     }
@@ -422,20 +443,21 @@ export function EducationalStagesPage() {
         method: 'POST',
         body: JSON.stringify({}),
       });
-      setBookingFeedback(
-        isAr
-          ? 'تم إلغاء طلب الحجز وتحديث المقاعد المتاحة.'
-          : 'Booking request cancelled.'
-      );
+      const msg = isAr
+        ? 'تم إلغاء طلب الحجز وتحديث المقاعد المتاحة.'
+        : 'Booking request cancelled.';
+      setBookingFeedback(msg);
+      showToast('success', msg);
       await Promise.all([loadTeachersForSubject(), loadSubjects()]);
     } catch (err) {
-      setBookingError(
+      const msg =
         err instanceof Error
           ? err.message
           : isAr
           ? 'تعذر إلغاء الطلب.'
-          : 'Could not cancel request.'
-      );
+          : 'Could not cancel request.';
+      setBookingError(msg);
+      showToast('error', msg);
     }
   };
 
@@ -529,7 +551,7 @@ export function EducationalStagesPage() {
                   if (matchedVer) setSelectedVersionId(matchedVer.id);
                 }}
                 aria-label={isAr ? 'العام الدراسي' : 'Academic Year'}
-                className="jusoor-select px-3 py-2 text-xs sm:text-sm font-semibold"
+                className="jusoor-select px-3.5 py-2 text-[15px] font-semibold"
               >
                 {overview.academicYears.map((y) => (
                   <option key={y.id} value={y.id}>
@@ -541,7 +563,7 @@ export function EducationalStagesPage() {
             <button
               type="button"
               onClick={() => setLocale(isAr ? 'en' : 'ar')}
-              className="btn-jusoor-outline px-3.5 py-2 text-xs cursor-pointer"
+              className="btn-jusoor-outline px-3.5 py-2 text-[15px] cursor-pointer"
             >
               {isAr ? 'English (LTR)' : 'العربية (RTL)'}
             </button>
@@ -559,8 +581,8 @@ export function EducationalStagesPage() {
           ) : overview ? (
             <div className="space-y-5">
               {/* Step 1: Stage */}
-              <div className="space-y-2">
-                <div className="text-xs font-bold text-[#102A43] flex items-center gap-1.5">
+              <div className="space-y-2.5">
+                <div className="text-[15px] font-bold text-[#102A43] flex items-center gap-1.5">
                   <i className="bi bi-layers text-[#0F766E]" aria-hidden="true" />
                   <span>
                     {isAr
@@ -577,17 +599,17 @@ export function EducationalStagesPage() {
                           type="button"
                           onClick={() => handleSelectStage(stage)}
                           data-testid={`stage-btn-${stage.slug}`}
-                          className={`w-full p-3.5 rounded-xl border text-start transition-colors cursor-pointer ${
+                          className={`w-full p-4 rounded-xl border text-start transition-colors cursor-pointer ${
                             isActive
                               ? 'bg-[#0F766E] text-white border-[#0F766E]'
                               : 'bg-[#F5F8FC] text-[#102A43] border-[#DCE5F0] hover:border-[#247BA0]'
                           }`}
                         >
-                          <div className="font-display text-base font-bold">
+                          <div className="font-display text-lg font-bold">
                             {isAr ? stage.nameAr : stage.nameEn}
                           </div>
                           <div
-                            className={`text-xs mt-1 ${
+                            className={`text-sm mt-1 ${
                               isActive ? 'text-teal-100' : 'text-[#64748B]'
                             }`}
                           >
@@ -602,8 +624,8 @@ export function EducationalStagesPage() {
 
               {/* Step 2: Educational System */}
               {availableSystems.length > 0 && (
-                <div className="space-y-2">
-                  <div className="text-xs font-bold text-[#102A43]">
+                <div className="space-y-2.5">
+                  <div className="text-[15px] font-bold text-[#102A43]">
                     {isAr ? '2. النظام التعليمي' : '2. Educational System'}
                   </div>
                   <div className="row g-3">
@@ -622,18 +644,18 @@ export function EducationalStagesPage() {
                             type="button"
                             onClick={() => handleSelectSystem(sys)}
                             data-testid={`system-btn-${sys.code}`}
-                            className={`w-full p-3.5 rounded-xl border text-start transition-colors cursor-pointer ${
+                            className={`w-full p-4 rounded-xl border text-start transition-colors cursor-pointer ${
                               isActive
                                 ? 'bg-[#102A43] text-white border-[#102A43]'
                                 : 'bg-white text-[#102A43] border-[#DCE5F0] hover:border-[#247BA0]'
                             }`}
                           >
-                            <div className="font-display text-sm sm:text-base font-bold">
+                            <div className="font-display text-base sm:text-lg font-bold">
                               {isAr ? sys.nameAr : sys.nameEn}
                             </div>
                             {(sys.descriptionAr || sys.descriptionEn) && (
                               <p
-                                className={`text-xs mt-1 leading-relaxed mb-0 ${
+                                className={`text-sm mt-1 leading-relaxed mb-0 ${
                                   isActive ? 'text-slate-300' : 'text-[#64748B]'
                                 }`}
                               >
@@ -650,8 +672,8 @@ export function EducationalStagesPage() {
 
               {/* Step 3: Grade */}
               {availableGrades.length > 0 && (
-                <div className="space-y-2">
-                  <div className="text-xs font-bold text-[#102A43]">
+                <div className="space-y-2.5">
+                  <div className="text-[15px] font-bold text-[#102A43]">
                     {isAr ? '3. الصف الدراسي' : '3. Grade Level'}
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -663,7 +685,7 @@ export function EducationalStagesPage() {
                           type="button"
                           onClick={() => handleSelectGrade(grade)}
                           data-testid={`grade-btn-${grade.slug}`}
-                          className={`px-4 py-2 rounded-lg border text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                          className={`px-4 py-2 rounded-lg border text-[15px] font-semibold transition-colors cursor-pointer ${
                             isActive
                               ? 'bg-[#0F766E] text-white border-[#0F766E]'
                               : 'bg-white text-[#172B4D] border-[#C5D3E3] hover:border-[#247BA0]'
@@ -679,8 +701,8 @@ export function EducationalStagesPage() {
 
               {/* Step 4A: Division */}
               {availableDivisions.length > 0 && (
-                <div className="space-y-2">
-                  <div className="text-xs font-bold text-[#102A43]">
+                <div className="space-y-2.5">
+                  <div className="text-[15px] font-bold text-[#102A43]">
                     {isAr
                       ? '4. اختر الشعبة الدراسية (الثانوية العامة)'
                       : '4. Select Division (General Secondary)'}
@@ -698,7 +720,7 @@ export function EducationalStagesPage() {
                             setTeachers([]);
                           }}
                           data-testid={`division-btn-${div.code}`}
-                          className={`px-4 py-2 rounded-lg border text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                          className={`px-4 py-2 rounded-lg border text-[15px] font-semibold transition-colors cursor-pointer ${
                             isActive
                               ? 'bg-[#102A43] text-white border-[#102A43]'
                               : 'bg-[#F5F8FC] text-[#172B4D] border-[#C5D3E3] hover:border-[#247BA0]'
@@ -714,8 +736,8 @@ export function EducationalStagesPage() {
 
               {/* Step 4B: Pathway */}
               {availablePathways.length > 0 && (
-                <div className="space-y-2">
-                  <div className="text-xs font-bold text-[#102A43]">
+                <div className="space-y-2.5">
+                  <div className="text-[15px] font-bold text-[#102A43]">
                     {isAr
                       ? '4. اختر المسار التخصصي (البكالوريا المصرية)'
                       : '4. Select Pathway (Egyptian Baccalaureate)'}
@@ -733,18 +755,18 @@ export function EducationalStagesPage() {
                               setTeachers([]);
                             }}
                             data-testid={`pathway-btn-${pw.code}`}
-                            className={`w-full p-3.5 rounded-xl border text-start transition-colors cursor-pointer h-full ${
+                            className={`w-full p-4 rounded-xl border text-start transition-colors cursor-pointer h-full ${
                               isActive
                                 ? 'bg-[#102A43] text-white border-[#102A43]'
                                 : 'bg-[#F5F8FC] text-[#102A43] border-[#DCE5F0] hover:border-[#247BA0]'
                             }`}
                           >
-                            <div className="text-sm font-bold">
+                            <div className="text-base font-bold">
                               {isAr ? pw.nameAr : pw.nameEn}
                             </div>
                             {(pw.descriptionAr || pw.descriptionEn) && (
                               <div
-                                className={`text-[11px] mt-1 ${
+                                className={`text-sm mt-1 ${
                                   isActive ? 'text-slate-300' : 'text-[#64748B]'
                                 }`}
                               >
@@ -766,14 +788,14 @@ export function EducationalStagesPage() {
         <section className="space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div>
-              <h2 className="font-display text-xl font-bold text-[#102A43] m-0">
+              <h2 className="jusoor-section-title m-0">
                 {isAr ? 'المواد الدراسية المقررة' : 'Curriculum Subjects'}{' '}
-                <span className="font-mono-num text-base font-bold text-[#0F766E]">
+                <span className="font-mono-num text-lg font-bold text-[#0F766E]">
                   ({subjects.length})
                 </span>
               </h2>
               {selectedGrade && selectedSystem && (
-                <p className="text-xs sm:text-sm text-[#64748B] mt-1 mb-0">
+                <p className="text-sm sm:text-[15px] text-[#64748B] mt-1 mb-0">
                   {isAr ? selectedSystem.nameAr : selectedSystem.nameEn} ·{' '}
                   {isAr ? selectedGrade.nameAr : selectedGrade.nameEn}
                   {selectedDivisionId &&
@@ -801,7 +823,7 @@ export function EducationalStagesPage() {
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
                 <i
-                  className="bi bi-search text-[#64748B] text-xs absolute top-1/2 -translate-y-1/2 start-3"
+                  className="bi bi-search text-[#64748B] text-[15px] absolute top-1/2 -translate-y-1/2 start-3.5"
                   aria-hidden="true"
                 />
                 <input
@@ -809,7 +831,7 @@ export function EducationalStagesPage() {
                   value={subjectSearch}
                   onChange={(e) => setSubjectSearch(e.target.value)}
                   placeholder={isAr ? 'ابحث باسم المادة...' : 'Search subjects...'}
-                  className="jusoor-input ps-8 pe-3 py-2 text-xs sm:text-sm w-56"
+                  className="jusoor-input ps-10 pe-3.5 py-2.5 text-[15px] w-60"
                 />
               </div>
 
@@ -821,7 +843,7 @@ export function EducationalStagesPage() {
                   )
                 }
                 aria-label={isAr ? 'تصنيف المواد' : 'Subject category'}
-                className="jusoor-select px-3 py-2 text-xs sm:text-sm"
+                className="jusoor-select px-3.5 py-2.5 text-[15px]"
               >
                 <option value="ALL">
                   {isAr ? 'جميع المواد والأنشطة' : 'All Subjects & Activities'}
@@ -865,22 +887,22 @@ export function EducationalStagesPage() {
               }
             />
           ) : (
-            <div className="row g-3 g-md-4">
+            <StaggerGrid className="row g-3 g-md-4">
               {subjects.map((cs) => {
                 const isSelected = selectedSubject?.id === cs.id;
                 const classifications = formatSubjectClassification(cs);
                 const variantsLabel = formatVariants(cs.curriculumVariants);
 
                 return (
-                  <div key={cs.id} className="col-12 col-md-6 col-lg-4">
+                  <StaggerItem key={cs.id} className="col-12 col-md-6 col-lg-4">
                     <article
                       data-testid={`curriculum-subject-card-${cs.id}`}
                       className={`jusoor-card jusoor-card-interactive p-4 sm:p-5 h-full flex flex-col justify-between gap-4 ${
                         isSelected ? 'border-[#0F766E] ring-1 ring-[#0F766E]' : ''
                       }`}
                     >
-                      <div className="space-y-2.5">
-                        <div className="text-[11px] font-medium text-[#64748B] flex flex-wrap items-center gap-1.5">
+                      <div className="space-y-3">
+                        <div className="text-sm font-medium text-[#64748B] flex flex-wrap items-center gap-1.5">
                           {classifications.map((tok, idx) => (
                             <React.Fragment key={tok}>
                               {idx > 0 && <span aria-hidden="true">·</span>}
@@ -901,11 +923,11 @@ export function EducationalStagesPage() {
                           ))}
                         </div>
 
-                        <h3 className="font-display text-base font-bold text-[#102A43] leading-snug m-0">
+                        <h3 className="jusoor-card-title leading-snug m-0">
                           {isAr ? cs.subjectNameAr : cs.subjectNameEn}
                         </h3>
 
-                        <div className="text-xs text-[#64748B] space-y-1">
+                        <div className="text-sm text-[#64748B] space-y-1.5">
                           <div>
                             {isAr ? 'لغة الدراسة:' : 'Instruction:'}{' '}
                             <span className="font-semibold text-[#172B4D]">
@@ -921,14 +943,14 @@ export function EducationalStagesPage() {
                             </div>
                           )}
                           {(cs.notesAr || cs.notesEn) && (
-                            <p className="text-xs text-[#64748B] line-clamp-2 pt-0.5 mb-0">
+                            <p className="text-[15px] text-[#64748B] leading-relaxed line-clamp-2 pt-0.5 mb-0">
                               {isAr ? cs.notesAr : cs.notesEn}
                             </p>
                           )}
                         </div>
                       </div>
 
-                      <div className="pt-3 border-t border-[#EDF2F7] flex items-center justify-between gap-2 text-xs">
+                      <div className="pt-3.5 border-t border-[#EDF2F7] flex items-center justify-between gap-2 text-sm">
                         <div className="text-[#64748B] tabular-nums">
                           <span className="font-bold text-[#102A43]">
                             {cs.activeTeachersCount}
@@ -953,7 +975,7 @@ export function EducationalStagesPage() {
                             setBookingError(null);
                           }}
                           data-testid={`discover-teachers-btn-${cs.id}`}
-                          className={`px-3 py-1.5 text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                          className={`px-3.5 py-2 text-[15px] font-semibold rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                             isSelected ? 'btn-jusoor-navy' : 'btn-jusoor-primary'
                           }`}
                         >
@@ -975,10 +997,10 @@ export function EducationalStagesPage() {
                         </button>
                       </div>
                     </article>
-                  </div>
+                  </StaggerItem>
                 );
               })}
-            </div>
+            </StaggerGrid>
           )}
         </section>
 
@@ -990,14 +1012,14 @@ export function EducationalStagesPage() {
             className="scroll-mt-24 jusoor-card p-4 sm:p-6 space-y-5"
             data-testid="discovered-teachers-section"
           >
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3 border-b border-[#DCE5F0]">
-              <div className="space-y-1">
-                <div className="text-xs font-bold text-[#0F766E]">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3.5 border-b border-[#DCE5F0]">
+              <div className="space-y-1.5">
+                <div className="text-sm font-bold text-[#0F766E]">
                   {isAr
                     ? 'المعلّمون المخصصون لهذه المادة'
                     : 'Assigned Teachers for Subject'}
                 </div>
-                <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#102A43] m-0">
+                <h2 className="jusoor-section-title m-0">
                   {isAr
                     ? selectedSubject.subjectNameAr
                     : selectedSubject.subjectNameEn}{' '}
@@ -1005,7 +1027,7 @@ export function EducationalStagesPage() {
                     ({teachersTotal})
                   </span>
                 </h2>
-                <p className="text-xs text-[#64748B] m-0">
+                <p className="text-[15px] text-[#64748B] m-0">
                   {isAr ? selectedGrade?.nameAr : selectedGrade?.nameEn} ·{' '}
                   {isAr
                     ? 'يمكنك التصفية وحجز جلسة فردية أو جماعية مباشرة أو زيارة الملف العام للمعلّم.'
@@ -1016,7 +1038,7 @@ export function EducationalStagesPage() {
               <button
                 type="button"
                 onClick={() => setSelectedSubject(null)}
-                className="btn-jusoor-outline self-start px-3.5 py-2 text-xs cursor-pointer"
+                className="btn-jusoor-outline self-start px-4 py-2 text-[15px] cursor-pointer"
               >
                 {isAr ? 'إغلاق نتائج المعلّمين' : 'Close Results'}
               </button>
@@ -1027,7 +1049,7 @@ export function EducationalStagesPage() {
               <div className="col-12 col-sm-6 col-lg-4">
                 <div className="relative">
                   <i
-                    className="bi bi-search text-[#64748B] text-xs absolute top-1/2 -translate-y-1/2 start-3"
+                    className="bi bi-search text-[#64748B] text-sm absolute top-1/2 -translate-y-1/2 start-3"
                     aria-hidden="true"
                   />
                   <input
@@ -1039,7 +1061,7 @@ export function EducationalStagesPage() {
                         ? 'ابحث باسم المعلّم أو التخصص...'
                         : 'Search teacher name or bio...'
                     }
-                    className="jusoor-input w-full ps-8 pe-3 py-2 text-xs"
+                    className="jusoor-input w-full ps-9 pe-3 py-2.5 text-[15px]"
                   />
                 </div>
               </div>
@@ -1049,7 +1071,7 @@ export function EducationalStagesPage() {
                   value={teacherDelivery}
                   onChange={(e) => setTeacherDelivery(e.target.value)}
                   aria-label={isAr ? 'طريقة التدريس' : 'Delivery Mode'}
-                  className="jusoor-select w-full px-3 py-2 text-xs"
+                  className="jusoor-select w-full px-3 py-2.5 text-[15px]"
                 >
                   <option value="">
                     {isAr ? 'أونلاين وحضوري' : 'Online & In-person'}
@@ -1066,7 +1088,7 @@ export function EducationalStagesPage() {
                   value={teacherLanguage}
                   onChange={(e) => setTeacherLanguage(e.target.value)}
                   aria-label={isAr ? 'لغة الشرح' : 'Language'}
-                  className="jusoor-select w-full px-3 py-2 text-xs"
+                  className="jusoor-select w-full px-3 py-2.5 text-[15px]"
                 >
                   <option value="">{isAr ? 'كل اللغات' : 'All Languages'}</option>
                   {selectedSubject.languagesOfInstruction.map((langCode) => (
@@ -1086,7 +1108,7 @@ export function EducationalStagesPage() {
                     setTeacherSort(e.target.value as typeof teacherSort)
                   }
                   aria-label={isAr ? 'الترتيب' : 'Sort by'}
-                  className="jusoor-select w-full px-3 py-2 text-xs"
+                  className="jusoor-select w-full px-3 py-2.5 text-[15px]"
                 >
                   <option value="rating">
                     {isAr ? 'الأعلى تقييماً' : 'Highest Rated'}
@@ -1107,7 +1129,7 @@ export function EducationalStagesPage() {
               </div>
 
               <div className="col-6 col-sm-4 col-lg-2 flex items-center">
-                <label className="flex items-center gap-2 text-xs font-semibold text-[#172B4D] px-1 cursor-pointer">
+                <label className="flex items-center gap-2 text-sm font-semibold text-[#172B4D] px-1 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={teacherHasSessionsOnly}
@@ -1125,7 +1147,7 @@ export function EducationalStagesPage() {
                     value={teacherReligiousVariant}
                     onChange={(e) => setTeacherReligiousVariant(e.target.value)}
                     aria-label={isAr ? 'مسار التربية الدينية' : 'Religious Track'}
-                    className="jusoor-select w-full px-3 py-2 text-xs"
+                    className="jusoor-select w-full px-3 py-2.5 text-[15px]"
                   >
                     <option value="">
                       {isAr ? 'كل مسارات التربية الدينية' : 'All Religious Tracks'}
@@ -1198,7 +1220,7 @@ export function EducationalStagesPage() {
                         )}
 
                         <div className="space-y-1.5">
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
+                          <div className="flex flex-wrap items-center gap-2 text-sm text-[#64748B]">
                             {teacher.verificationStatus === 'VERIFIED' && (
                               <span className="inline-flex items-center gap-1 text-[#0F766E] font-bold">
                                 <i className="bi bi-patch-check-fill text-[#20B8A6]" aria-hidden="true" />
@@ -1216,7 +1238,7 @@ export function EducationalStagesPage() {
                             </span>
                           </div>
 
-                          <h3 className="font-display text-lg font-bold text-[#102A43] m-0">
+                          <h3 className="jusoor-card-title m-0">
                             <Link
                               to={`/instructors/${teacher.teacherId}`}
                               className="text-[#102A43] hover:text-[#247BA0]"
@@ -1225,17 +1247,17 @@ export function EducationalStagesPage() {
                             </Link>
                           </h3>
 
-                          <div className="text-xs font-semibold text-[#0F766E]">
+                          <div className="text-sm font-semibold text-[#0F766E]">
                             {teacher.jobTitle}
                           </div>
 
                           {teacher.bio && (
-                            <p className="text-xs sm:text-sm text-[#64748B] max-w-3xl line-clamp-2 m-0">
+                            <p className="text-[15px] text-[#64748B] leading-relaxed max-w-3xl line-clamp-2 m-0">
                               {teacher.bio}
                             </p>
                           )}
 
-                          <div className="text-xs text-[#64748B] flex flex-wrap items-center gap-2 pt-1">
+                          <div className="text-sm text-[#64748B] flex flex-wrap items-center gap-2 pt-1">
                             <span>
                               {isAr ? 'لغات الشرح:' : 'Languages:'}{' '}
                               <strong className="text-[#102A43]">
@@ -1274,7 +1296,7 @@ export function EducationalStagesPage() {
                               locale
                             )}
                           </div>
-                          <div className="text-[11px] text-[#64748B]">
+                          <div className="text-sm text-[#64748B]">
                             {isAr ? 'متوسط سعر الحصة' : 'Hourly / Session rate'}
                           </div>
                         </div>
@@ -1282,7 +1304,7 @@ export function EducationalStagesPage() {
                         <Link
                           to={`/instructors/${teacher.teacherId}`}
                           data-testid={`teacher-profile-link-${teacher.teacherId}`}
-                          className="btn-jusoor-navy px-4 py-2 text-xs whitespace-nowrap"
+                          className="btn-jusoor-navy px-4 py-2 text-[15px] whitespace-nowrap"
                         >
                           {isAr
                             ? 'عرض الملف العام والجلسات'
@@ -1292,7 +1314,7 @@ export function EducationalStagesPage() {
                     </div>
 
                     {teacher.teachingAssignmentsSummary.length > 0 && (
-                      <div className="jusoor-subcard text-xs text-[#64748B] px-3.5 py-2.5">
+                      <div className="jusoor-subcard text-sm text-[#64748B] px-3.5 py-2.5">
                         <span className="font-bold text-[#102A43]">
                           {isAr ? 'المواد والصفوف التي يدرّسها:' : 'Teaches:'}{' '}
                         </span>
@@ -1310,8 +1332,8 @@ export function EducationalStagesPage() {
                     )}
 
                     {/* Directly Bookable Sessions */}
-                    <div className="space-y-2.5">
-                      <div className="text-xs font-bold text-[#102A43] flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-3">
+                      <div className="text-sm font-bold text-[#102A43] flex flex-wrap items-center justify-between gap-2">
                         <span>
                           {isAr
                             ? 'الجلسات الفردية والجماعية المتاحة للحجز الآن'
@@ -1331,7 +1353,7 @@ export function EducationalStagesPage() {
                       </div>
 
                       {teacher.sessions.length === 0 ? (
-                        <div className="text-xs text-[#64748B] py-2">
+                        <div className="text-sm text-[#64748B] py-2">
                           {isAr
                             ? 'لا توجد جلسات مجدولة لهذه المادة حالياً. يمكنك زيارة ملف المعلّم لعرض باقي مواعيده.'
                             : 'No upcoming curriculum-linked sessions yet. Visit the teacher profile for more slots.'}
@@ -1382,8 +1404,8 @@ export function EducationalStagesPage() {
                                     className="jusoor-subcard p-3.5 h-full flex flex-col justify-between gap-2.5"
                                   >
                                     <div className="space-y-2">
-                                      <div className="flex items-center justify-between gap-2 text-xs">
-                                        <span className="font-semibold text-[#102A43] inline-flex items-center gap-1">
+                                      <div className="flex items-center justify-between gap-2 text-sm">
+                                        <span className="font-semibold text-[#102A43] inline-flex items-center gap-1.5">
                                           <i
                                             className={`bi ${
                                               sess.sessionType === 'ONE_TO_ONE'
@@ -1416,12 +1438,12 @@ export function EducationalStagesPage() {
                                         </span>
                                       </div>
 
-                                      <div className="text-sm font-bold text-[#102A43]">
+                                      <div className="text-base font-bold text-[#102A43]">
                                         {sess.title}
                                       </div>
 
-                                      <div className="text-[11px] text-[#64748B] space-y-1">
-                                        <div className="flex items-center gap-1 font-mono-num">
+                                      <div className="text-sm text-[#64748B] space-y-1">
+                                        <div className="flex items-center gap-1.5 font-mono-num">
                                           <i
                                             className="bi bi-clock text-[#0F766E] shrink-0"
                                             aria-hidden="true"
@@ -1436,7 +1458,7 @@ export function EducationalStagesPage() {
                                           <span>({sess.durationMinutes} د)</span>
                                         </div>
                                         <div className="flex items-center justify-between">
-                                          <span className="inline-flex items-center gap-1">
+                                          <span className="inline-flex items-center gap-1.5">
                                             <i
                                               className={`bi ${
                                                 !isOffline
@@ -1474,11 +1496,11 @@ export function EducationalStagesPage() {
                                       </div>
                                     </div>
 
-                                    <div className="pt-2 border-t border-[#DCE5F0]">
+                                    <div className="pt-2.5 border-t border-[#DCE5F0]">
                                       {myEnr &&
                                       (myEnr.status === 'PENDING' ||
                                         myEnr.status === 'ACCEPTED') ? (
-                                        <div className="flex items-center justify-between gap-2 text-xs">
+                                        <div className="flex items-center justify-between gap-2 text-sm">
                                           <span className="font-bold text-[#0F766E]">
                                             {isAr
                                               ? ENROLLMENT_STATUS_LABELS_AR[
@@ -1491,13 +1513,13 @@ export function EducationalStagesPage() {
                                             onClick={() =>
                                               handleCancelMyEnrollment(myEnr.id)
                                             }
-                                            className="text-[#DC2626] hover:underline font-semibold cursor-pointer"
+                                            className="text-[#DC2626] hover:underline font-semibold cursor-pointer text-[15px]"
                                           >
                                             {isAr ? 'إلغاء الطلب' : 'Cancel'}
                                           </button>
                                         </div>
                                       ) : isOwn ? (
-                                        <span className="text-[11px] text-[#64748B]">
+                                        <span className="text-sm text-[#64748B]">
                                           {isAr
                                             ? 'جلستك الخاصة'
                                             : 'Your own session'}
@@ -1517,7 +1539,7 @@ export function EducationalStagesPage() {
                                             });
                                           }}
                                           data-testid={`book-discovery-session-btn-${sess.id}`}
-                                          className="btn-jusoor-primary w-full py-2 text-xs cursor-pointer"
+                                          className="btn-jusoor-primary w-full py-2 text-[15px] cursor-pointer"
                                         >
                                           {sess.sessionType === 'ONE_TO_ONE'
                                             ? isAr
@@ -1528,7 +1550,7 @@ export function EducationalStagesPage() {
                                             : 'Join Group Session'}
                                         </button>
                                       ) : (
-                                        <span className="text-xs text-[#64748B]">
+                                        <span className="text-sm text-[#64748B]">
                                           {isAr
                                             ? 'مكتملة / مغلقة'
                                             : 'Full / Closed'}
@@ -1544,7 +1566,7 @@ export function EducationalStagesPage() {
                             <div className="pt-1">
                               <Link
                                 to={`/instructors/${teacher.teacherId}`}
-                                className="text-xs font-bold text-[#0F766E] hover:underline"
+                                className="text-sm font-bold text-[#0F766E] hover:underline"
                               >
                                 {isAr
                                   ? `عرض جميع الجلسات المتاحة للمعلّم (${teacher.sessions.length} جلسة)`
@@ -1564,14 +1586,18 @@ export function EducationalStagesPage() {
       </div>
 
       {/* Booking Modal */}
-      {bookingSession && (
-        <div
-          className="fixed inset-0 z-50 bg-[#102A43]/60 backdrop-blur-xs flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="jusoor-card w-full max-w-md p-5 sm:p-6 space-y-4">
-            <h3 className="font-display text-lg font-bold text-[#102A43] flex items-center gap-2 m-0">
+      <MotionModal
+        open={Boolean(bookingSession)}
+        onClose={() => setBookingSession(null)}
+        labelledBy="stages-booking-modal-title"
+        maxWidthClass="max-w-md"
+      >
+        {bookingSession && (
+          <div className="space-y-4">
+            <h3
+              id="stages-booking-modal-title"
+              className="jusoor-card-title flex items-center gap-2 m-0"
+            >
               <i className="bi bi-calendar2-check text-[#0F766E]" aria-hidden="true" />
               <span>
                 {bookingSession.session.sessionType === 'ONE_TO_ONE'
@@ -1584,8 +1610,8 @@ export function EducationalStagesPage() {
               </span>
             </h3>
 
-            <dl className="jusoor-subcard p-3.5 text-xs row g-2 m-0 text-[#64748B]">
-              <div className="col-12 font-bold text-[#102A43]">
+            <dl className="jusoor-subcard p-3.5 text-sm row g-2 m-0 text-[#64748B]">
+              <div className="col-12 font-bold text-[#102A43] text-base">
                 {bookingSession.session.title}
               </div>
               <div className="col-6">
@@ -1633,7 +1659,7 @@ export function EducationalStagesPage() {
                     {bookingSession.session.location}
                   </div>
                 )}
-              <div className="col-12 font-mono-num font-bold text-[#0F766E] pt-1 border-t border-[#DCE5F0]">
+              <div className="col-12 font-mono-num font-bold text-[#0F766E] pt-1.5 border-t border-[#DCE5F0]">
                 {formatCurrencyPrice(
                   bookingSession.session.price,
                   bookingSession.session.currency || 'EGP',
@@ -1644,7 +1670,7 @@ export function EducationalStagesPage() {
 
             <form onSubmit={handleBookSessionSubmit} className="space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                   {isAr
                     ? 'ملاحظات للمعلّم (اختياري)'
                     : 'Notes for Teacher (Optional)'}
@@ -1658,7 +1684,7 @@ export function EducationalStagesPage() {
                       ? 'اذكر الدروس التي تحتاج شرحها أو أهدافك...'
                       : 'Share topics or questions you want to cover...'
                   }
-                  className="jusoor-textarea w-full px-3 py-2 text-sm"
+                  className="jusoor-textarea w-full px-3.5 py-2.5 text-[15px]"
                 />
               </div>
 
@@ -1666,28 +1692,32 @@ export function EducationalStagesPage() {
                 <button
                   type="submit"
                   disabled={bookingSubmitting}
-                  className="btn-jusoor-primary flex-1 py-2.5 text-sm cursor-pointer"
+                  className="btn-jusoor-primary flex-1 py-2.5 text-[15px] cursor-pointer"
                 >
                   {bookingSubmitting
                     ? isAr
                       ? 'جاري الإرسال...'
                       : 'Submitting...'
+                    : Number(bookingSession.session.price || 0) > 0
+                    ? isAr
+                      ? 'الانتقال للدفع وتأكيد الطلب'
+                      : 'Proceed to Payment'
                     : isAr
-                    ? 'تأكيد إرسال الطلب'
-                    : 'Submit Request'}
+                    ? 'تأكيد إرسال الطلب المجاني'
+                    : 'Submit Free Request'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setBookingSession(null)}
-                  className="btn-jusoor-outline px-4 py-2.5 text-sm cursor-pointer"
+                  className="btn-jusoor-outline px-4 py-2.5 text-[15px] cursor-pointer"
                 >
                   {isAr ? 'إلغاء' : 'Cancel'}
                 </button>
               </div>
             </form>
           </div>
-        </div>
-      )}
+        )}
+      </MotionModal>
     </div>
   );
 }

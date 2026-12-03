@@ -13,6 +13,11 @@ import { StatCard } from '../components/ui/StatCard';
 import { CourseCard } from '../components/ui/CourseCard';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton';
+import {
+  RevealSection,
+  StaggerGrid,
+  StaggerItem,
+} from '../components/ui/MotionPrimitives';
 
 interface InstructorPublicResponse {
   instructor: {
@@ -154,16 +159,16 @@ export function InstructorProfilePage() {
                 : 'This instructor profile could not be found or is no longer public.')
             }
             action={
-              <div className="flex flex-wrap items-center justify-center gap-2">
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
                 <Link
                   to="/providers"
-                  className="btn-jusoor-primary px-4 py-2 text-xs sm:text-sm"
+                  className="btn-jusoor-primary px-4 py-2.5 text-[15px]"
                 >
                   {isAr ? 'دليل المعلّمين والخبراء' : 'Browse Providers'}
                 </Link>
                 <Link
                   to="/courses"
-                  className="btn-jusoor-outline px-4 py-2 text-xs sm:text-sm"
+                  className="btn-jusoor-outline px-4 py-2.5 text-[15px]"
                 >
                   {isAr ? 'تصفح الدورات' : 'Browse Courses'}
                 </Link>
@@ -194,7 +199,7 @@ export function InstructorProfilePage() {
         actions={
           <Link
             to="/educational-stages"
-            className="btn-jusoor-outline px-4 py-2 text-xs sm:text-sm inline-flex items-center gap-2 whitespace-nowrap"
+            className="btn-jusoor-outline px-4 py-2.5 text-[15px] inline-flex items-center gap-2 whitespace-nowrap"
           >
             <i className="bi bi-layers" aria-hidden="true" />
             <span>{isAr ? 'المراحل والمناهج' : 'Educational Stages'}</span>
@@ -226,7 +231,7 @@ export function InstructorProfilePage() {
                 )}
 
                 <div className="space-y-1.5 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
+                  <div className="flex flex-wrap items-center gap-2 text-sm text-[#64748B]">
                     <span>
                       {PROVIDER_TYPE_LABELS[instructor.providerType] || 'مدرّب'}
                     </span>
@@ -242,7 +247,7 @@ export function InstructorProfilePage() {
                   </div>
 
                   <div
-                    className="text-sm font-bold text-[#102A43] flex items-center gap-2"
+                    className="text-base font-bold text-[#102A43] flex items-center gap-2"
                     dir="auto"
                   >
                     <i className="bi bi-briefcase text-[#247BA0]" aria-hidden="true" />
@@ -250,7 +255,7 @@ export function InstructorProfilePage() {
                   </div>
 
                   {showHeadlineSeparately && (
-                    <p className="text-xs text-[#64748B] m-0" dir="auto">
+                    <p className="text-sm text-[#64748B] m-0" dir="auto">
                       {instructor.headline}
                     </p>
                   )}
@@ -300,11 +305,11 @@ export function InstructorProfilePage() {
               <div className="row g-4">
                 {instructor.qualifications && (
                   <div className="col-12 col-md-4 space-y-1.5">
-                    <div className="text-xs font-bold text-[#102A43] flex items-center gap-1.5">
+                    <div className="text-sm font-bold text-[#102A43] flex items-center gap-1.5">
                       <i className="bi bi-mortarboard text-[#247BA0]" aria-hidden="true" />
                       <span>{isAr ? 'المؤهلات العلمية' : 'Qualifications'}</span>
                     </div>
-                    <p className="text-sm text-[#172B4D] leading-relaxed m-0" dir="auto">
+                    <p className="text-[15px] text-[#172B4D] leading-relaxed m-0" dir="auto">
                       {instructor.qualifications}
                     </p>
                   </div>
@@ -312,11 +317,11 @@ export function InstructorProfilePage() {
 
                 {instructor.fields.length > 0 && (
                   <div className="col-12 col-md-4 space-y-1.5">
-                    <div className="text-xs font-bold text-[#102A43] flex items-center gap-1.5">
+                    <div className="text-sm font-bold text-[#102A43] flex items-center gap-1.5">
                       <i className="bi bi-bookmark-check text-[#247BA0]" aria-hidden="true" />
                       <span>{isAr ? 'مجالات التدريس' : 'Teaching Fields'}</span>
                     </div>
-                    <div className="text-xs text-[#172B4D] leading-relaxed">
+                    <div className="text-sm text-[#172B4D] leading-relaxed">
                       {instructor.fields.join(' · ')}
                     </div>
                   </div>
@@ -324,11 +329,11 @@ export function InstructorProfilePage() {
 
                 {instructor.centerAffiliations.length > 0 && (
                   <div className="col-12 col-md-4 space-y-1.5">
-                    <div className="text-xs font-bold text-[#102A43] flex items-center gap-1.5">
+                    <div className="text-sm font-bold text-[#102A43] flex items-center gap-1.5">
                       <i className="bi bi-building text-[#247BA0]" aria-hidden="true" />
                       <span>{isAr ? 'الانتماء للمراكز التعليمية' : 'Center Affiliations'}</span>
                     </div>
-                    <div className="space-y-1.5 text-xs text-[#64748B]">
+                    <div className="space-y-1.5 text-sm text-[#64748B]">
                       {instructor.centerAffiliations.map((aff) => (
                         <div
                           key={`${aff.centerId}-${aff.jobTitle}`}
@@ -357,19 +362,19 @@ export function InstructorProfilePage() {
         </section>
 
         {/* About Me */}
-        <section className="jusoor-card p-4 p-sm-5 space-y-2.5">
-          <h2 className="font-display text-lg font-bold text-[#102A43] m-0">
+        <section className="jusoor-card p-4 p-sm-5 space-y-3">
+          <h2 className="jusoor-section-title m-0">
             {isAr ? 'نبذة عن المعلّم' : 'About the Instructor'}
           </h2>
           {instructor.bio && instructor.bio.trim().length > 0 ? (
             <p
-              className="text-sm sm:text-base text-[#172B4D] leading-relaxed whitespace-pre-line max-w-4xl m-0"
+              className="text-[15px] sm:text-base text-[#172B4D] leading-relaxed whitespace-pre-line max-w-4xl m-0"
               dir="auto"
             >
               {instructor.bio}
             </p>
           ) : (
-            <p className="text-sm text-[#64748B] m-0">
+            <p className="text-[15px] text-[#64748B] m-0">
               {isAr ? 'لم يضف هذا المدرّب نبذة تعريفية بعد.' : 'No biography provided yet.'}
             </p>
           )}
@@ -383,12 +388,12 @@ export function InstructorProfilePage() {
           >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h2 className="font-display text-lg font-bold text-[#102A43] m-0">
+                <h2 className="jusoor-section-title m-0">
                   {isAr
                     ? 'المواد والصفوف الدراسية التي يدرّسها المعلّم'
                     : 'Assigned Curriculum Subjects & Grades'}
                 </h2>
-                <p className="text-xs text-[#64748B] mt-1 mb-0">
+                <p className="text-sm text-[#64748B] mt-1 mb-0">
                   {isAr
                     ? 'اختر أي مادة وصف لعرض الجلسات الفردية والجماعية المخصصة لها مباشرة.'
                     : 'Select any subject & grade below to filter the sessions offered for it.'}
@@ -399,14 +404,14 @@ export function InstructorProfilePage() {
                   <button
                     type="button"
                     onClick={() => setSelectedCurriculumSubjectId(null)}
-                    className="btn-jusoor-outline px-3 py-1.5 text-xs cursor-pointer"
+                    className="btn-jusoor-outline px-3.5 py-2 text-[15px] cursor-pointer"
                   >
                     {isAr ? 'عرض جميع المواد' : 'Show All Subjects'}
                   </button>
                 )}
                 <Link
                   to="/educational-stages"
-                  className="text-xs font-semibold text-[#0F766E] hover:underline"
+                  className="text-sm font-semibold text-[#0F766E] hover:underline"
                 >
                   {isAr ? 'استعراض المراحل التعليمية' : 'Browse Educational Stages'}
                 </Link>
@@ -434,34 +439,34 @@ export function InstructorProfilePage() {
                         )
                       }
                       aria-pressed={isSelected}
-                      className={`w-full h-full text-start border rounded-xl p-3.5 space-y-1.5 transition-colors cursor-pointer ${
+                      className={`w-full h-full text-start border rounded-xl p-4 space-y-2 transition-colors cursor-pointer ${
                         isSelected
                           ? 'border-[#0F766E] bg-[#E8F8F5]'
                           : 'border-[#DCE5F0] bg-[#F5F8FC] hover:border-[#247BA0]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-bold text-[#102A43]">
+                        <span className="text-base font-bold text-[#102A43]">
                           {isAr ? ta.subjectNameAr : ta.subjectNameEn}
                         </span>
                         {isSelected && (
-                          <span className="text-[11px] font-bold text-[#0F766E]">
+                          <span className="text-sm font-bold text-[#0F766E]">
                             {isAr ? 'محدّد' : 'Selected'}
                           </span>
                         )}
                       </div>
-                      <div className="text-xs text-[#247BA0] font-semibold">
+                      <div className="text-sm text-[#247BA0] font-semibold">
                         {isAr ? ta.systemNameAr : ta.systemNameEn} ·{' '}
                         {isAr ? ta.gradeNameAr : ta.gradeNameEn}
                       </div>
                       {(ta.divisionNameAr || ta.pathwayNameAr) && (
-                        <div className="text-xs text-[#64748B]">
+                        <div className="text-sm text-[#64748B]">
                           {isAr
                             ? ta.divisionNameAr || ta.pathwayNameAr
                             : ta.divisionNameEn || ta.pathwayNameEn}
                         </div>
                       )}
-                      <div className="text-[11px] text-[#64748B] pt-1 font-mono-num">
+                      <div className="text-sm text-[#64748B] pt-1 font-mono-num">
                         {langs && `${isAr ? 'اللغات:' : 'Lang:'} ${langs}`}
                         {ta.hourlyRate &&
                           ` · ${
@@ -499,7 +504,7 @@ export function InstructorProfilePage() {
         <section className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h2 className="font-display text-xl font-bold text-[#102A43] m-0">
+              <h2 className="jusoor-section-title m-0">
                 {isAr
                   ? `الدورات التي يقدمها هذا المدرس (${courses.length})`
                   : `Courses by This Instructor (${courses.length})`}
@@ -507,7 +512,7 @@ export function InstructorProfilePage() {
             </div>
             <Link
               to="/providers"
-              className="text-xs sm:text-sm font-semibold text-[#0F766E] hover:underline"
+              className="text-sm sm:text-[15px] font-semibold text-[#0F766E] hover:underline"
             >
               {isAr ? 'دليل المعلّمين والخبراء' : 'Browse All Instructors'}
             </Link>
@@ -525,36 +530,38 @@ export function InstructorProfilePage() {
               action={
                 <Link
                   to="/courses"
-                  className="btn-jusoor-navy px-4 py-2 text-xs"
+                  className="btn-jusoor-navy px-4 py-2.5 text-[15px]"
                 >
                   {isAr ? 'استعراض جميع الدورات' : 'Browse All Courses'}
                 </Link>
               }
             />
           ) : (
-            <div className="row g-3 g-md-4">
-              {courses.map((course) => (
-                <div key={course.id} className="col-12 col-md-6 col-lg-4">
-                  <CourseCard
-                    course={{
-                      id: course.id,
-                      title: course.title,
-                      subtitle: course.subtitle,
-                      level: course.level,
-                      price: course.price,
-                      thumbnailUrl: course.thumbnailUrl,
-                      instructorId: instructor.id,
-                      instructorName: instructor.fullName,
-                      fieldNameAr: course.fieldNameAr,
-                      centerName: course.centerName,
-                      lessonsCount: course.lessonsCount,
-                      ratingAvg: course.ratingAvg,
-                    }}
-                    locale={locale}
-                  />
-                </div>
-              ))}
-            </div>
+            <RevealSection>
+              <StaggerGrid className="row g-3 g-md-4">
+                {courses.map((course) => (
+                  <StaggerItem key={course.id} className="col-12 col-md-6 col-lg-4">
+                    <CourseCard
+                      course={{
+                        id: course.id,
+                        title: course.title,
+                        subtitle: course.subtitle,
+                        level: course.level,
+                        price: course.price,
+                        thumbnailUrl: course.thumbnailUrl,
+                        instructorId: instructor.id,
+                        instructorName: instructor.fullName,
+                        fieldNameAr: course.fieldNameAr,
+                        centerName: course.centerName,
+                        lessonsCount: course.lessonsCount,
+                        ratingAvg: course.ratingAvg,
+                      }}
+                      locale={locale}
+                    />
+                  </StaggerItem>
+                ))}
+              </StaggerGrid>
+            </RevealSection>
           )}
         </section>
       </div>

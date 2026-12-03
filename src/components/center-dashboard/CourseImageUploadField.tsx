@@ -127,7 +127,7 @@ export function CourseImageUploadField({
   return (
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <label className="text-xs font-bold text-[#102A43]">
+        <label className="text-sm font-bold text-[#102A43]">
           {label ||
             (mode === 'logo'
               ? 'شعار المركز التعليمي'
@@ -135,7 +135,7 @@ export function CourseImageUploadField({
               ? 'صورة واجهة المركز'
               : 'صورة غلاف الدورة')}
         </label>
-        <span className="text-[11px] text-[#64748B]">
+        <span className="text-sm text-[#64748B]">
           JPEG · PNG · WebP (الحد الأقصى 5 ميجابايت)
         </span>
       </div>
@@ -173,16 +173,16 @@ export function CourseImageUploadField({
                 fallbackTitle={fallbackTitle}
                 className="w-full h-full object-cover"
               />
-              {!value && (
-                <div className="absolute bottom-1.5 inset-x-1.5 bg-[#102A43]/75 text-white text-[10px] text-center py-0.5 px-1.5 rounded">
-                  معاينة افتراضية
-                </div>
-              )}
             </div>
+            {!value && (
+              <div className="mt-1.5 text-sm text-[#64748B] text-center font-medium">
+                معاينة افتراضية
+              </div>
+            )}
           </div>
 
           <div className="col-12 col-sm-7 space-y-2.5">
-            <p className="text-xs text-[#64748B] m-0 leading-relaxed">
+            <p className="text-sm text-[#64748B] m-0 leading-relaxed">
               {mode === 'logo'
                 ? 'اسحب وأفلت شعار المركز هنا أو اختر صورة من جهازك ليظهر في صفحة المركز ولوحة الإدارة.'
                 : mode === 'front'
@@ -208,7 +208,7 @@ export function CourseImageUploadField({
 
             {uploading && (
               <div className="space-y-1">
-                <div className="flex items-center justify-between text-[11px] font-semibold text-[#0F766E]">
+                <div className="flex items-center justify-between text-sm font-semibold text-[#0F766E]">
                   <span>جارٍ رفع الصورة وتأمينها...</span>
                   <span className="font-mono-num">{progress}%</span>
                 </div>
@@ -226,7 +226,7 @@ export function CourseImageUploadField({
                 type="button"
                 disabled={uploading || removing}
                 onClick={() => inputRef.current?.click()}
-                className="btn-jusoor-primary px-3.5 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                className="btn-jusoor-primary px-3.5 py-2 text-[15px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
                 <i className="bi bi-cloud-arrow-up" aria-hidden="true" />
                 <span>{value ? 'تغيير الصورة' : 'اختيار صورة'}</span>
@@ -237,7 +237,7 @@ export function CourseImageUploadField({
                   type="button"
                   disabled={uploading || removing}
                   onClick={() => void handleRemove()}
-                  className="px-3 py-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  className="px-3.5 py-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2] text-[15px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                 >
                   <i className="bi bi-trash" aria-hidden="true" />
                   <span>{removing ? 'جارٍ الإزالة...' : 'إزالة الصورة'}</span>
@@ -251,7 +251,7 @@ export function CourseImageUploadField({
       {successMsg && !errorMsg && (
         <div
           role="status"
-          className="px-3 py-2 rounded-lg border border-[#99E2D8] bg-[#E8F8F5] text-[#0F766E] text-xs font-semibold flex items-center gap-2"
+          className="px-3.5 py-2.5 rounded-lg border border-[#99E2D8] bg-[#E8F8F5] text-[#0F766E] text-sm font-semibold flex items-center gap-2"
         >
           <i className="bi bi-check-circle-fill shrink-0" aria-hidden="true" />
           <span>{successMsg}</span>
@@ -261,7 +261,7 @@ export function CourseImageUploadField({
       {errorMsg && (
         <div
           role="alert"
-          className="px-3 py-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] text-xs font-medium flex items-center gap-2"
+          className="px-3.5 py-2.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] text-sm font-medium flex items-center gap-2"
         >
           <i className="bi bi-exclamation-triangle-fill shrink-0" aria-hidden="true" />
           <span>{errorMsg}</span>

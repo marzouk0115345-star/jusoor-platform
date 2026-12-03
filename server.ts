@@ -2,6 +2,7 @@ import 'dotenv/config';
 import path from 'node:path';
 import fs from 'node:fs';
 import express from 'express';
+import { verifyDatabaseReadyForEscrow } from './src/db/index.ts';
 import { createApp } from './src/server/app.ts';
 import { processExpiredEscrowReleases } from './src/server/services/walletService.ts';
 
@@ -34,9 +35,17 @@ async function startServer() {
       if (escrowSweepRunning) return;
       escrowSweepRunning = true;
       try {
+        const readiness = await verifyDatabaseReadyForEscrow();
+        if (!readiness.ready) {
+          console.warn(
+            `[escrow] Skipping sweep until database and financial tables are ready (${readiness.reason || 'not initialized'}).`
+          );
+          return;
+        }
         await processExpiredEscrowReleases();
       } catch (err) {
-        console.error('Escrow auto-release sweep error:', err);
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error('Escrow auto-release sweep error:', msg);
       } finally {
         escrowSweepRunning = false;
       }

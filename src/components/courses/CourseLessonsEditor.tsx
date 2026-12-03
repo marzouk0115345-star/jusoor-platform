@@ -80,16 +80,16 @@ export function CourseLessonsEditor({
 
   return (
     <div
-      className="jusoor-subcard p-3.5 sm:p-4 space-y-3"
+      className="jusoor-subcard p-4 sm:p-5 space-y-4"
       data-testid="course-lessons-editor"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#DCE5F0]">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#DCE5F0]">
         <div>
-          <h4 className="font-display text-sm font-bold text-[#102A43] m-0 flex items-center gap-2">
+          <h4 className="font-display text-base font-bold text-[#102A43] m-0 flex items-center gap-2">
             <i className="bi bi-list-ol text-[#0F766E]" aria-hidden="true" />
             <span>محتوى الدورة والدروس ({lessons.length})</span>
           </h4>
-          <p className="text-[11px] text-[#64748B] m-0 mt-0.5">
+          <p className="text-sm text-[#64748B] m-0 mt-1">
             أضف عدداً غير محدود من الدروس، وحدد عنوان ومحتوى كل درس، وأعد ترتيبها بسهولة.
           </p>
         </div>
@@ -98,7 +98,7 @@ export function CourseLessonsEditor({
           type="button"
           onClick={handleAddLesson}
           data-testid="add-course-lesson-btn"
-          className="btn-jusoor-primary px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+          className="btn-jusoor-primary px-4 py-2 text-[15px] inline-flex items-center gap-1.5 cursor-pointer"
         >
           <i className="bi bi-plus-circle" aria-hidden="true" />
           <span>إضافة درس جديد</span>
@@ -108,7 +108,7 @@ export function CourseLessonsEditor({
       {sectionError && (
         <div
           role="alert"
-          className="px-3 py-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] text-xs font-medium flex items-center gap-2"
+          className="px-3.5 py-2.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] text-sm font-medium flex items-center gap-2"
         >
           <i className="bi bi-exclamation-triangle-fill shrink-0" aria-hidden="true" />
           <span>{sectionError}</span>
@@ -116,24 +116,24 @@ export function CourseLessonsEditor({
       )}
 
       {lessons.length === 0 ? (
-        <div className="bg-white border border-dashed border-[#CBD5E1] rounded-xl p-5 text-center space-y-2.5">
-          <div className="text-sm font-bold text-[#102A43]">
+        <div className="bg-white border border-dashed border-[#CBD5E1] rounded-xl p-6 text-center space-y-3">
+          <div className="text-base font-bold text-[#102A43]">
             لم تُضف أي دروس بعد
           </div>
-          <p className="text-xs text-[#64748B] m-0">
+          <p className="text-sm text-[#64748B] m-0">
             يمكنك حفظ الدورة كمسودة الآن أو إضافة الدروس مباشرة قبل النشر.
           </p>
           <button
             type="button"
             onClick={handleAddLesson}
-            className="btn-jusoor-outline px-4 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+            className="btn-jusoor-outline px-4 py-2 text-[15px] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <i className="bi bi-plus-lg" aria-hidden="true" />
             <span>إضافة الدرس الأول</span>
           </button>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-3.5">
           {lessons.map((lesson, idx) => {
             const ordinalLabel = formatArabicLessonOrdinal(idx);
             const rowError = lessonErrors[idx];
@@ -142,17 +142,17 @@ export function CourseLessonsEditor({
               <div
                 key={lesson.id ? `lesson-id-${lesson.id}` : `lesson-idx-${idx}`}
                 data-testid={`course-lesson-card-${idx}`}
-                className={`p-3.5 bg-white rounded-xl border space-y-3 transition-colors ${
+                className={`p-4 bg-white rounded-xl border space-y-3.5 transition-colors ${
                   rowError ? 'border-[#FCA5A5]' : 'border-[#DCE5F0]'
                 }`}
               >
                 {/* Lesson Header Bar: Arabic Ordinal + Reorder + Delete */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#F1F5F9]">
-                  <div className="flex items-center gap-2">
-                    <span className="px-2.5 py-1 rounded-md bg-[#E8F8F5] text-[#0F766E] text-xs font-bold">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#F1F5F9]">
+                  <div className="flex items-center gap-2.5">
+                    <span className="px-2.5 py-1 rounded-lg bg-[#E8F8F5] text-[#0F766E] text-sm font-bold">
                       {ordinalLabel}
                     </span>
-                    <span className="text-xs font-semibold text-[#102A43] truncate max-w-[260px]">
+                    <span className="text-[15px] font-semibold text-[#102A43] truncate max-w-[260px]">
                       {lesson.title.trim() || 'درس بدون عنوان'}
                     </span>
                   </div>
@@ -165,7 +165,7 @@ export function CourseLessonsEditor({
                       aria-label={`تحريك ${ordinalLabel} للأعلى`}
                       title="تحريك للأعلى"
                       data-testid={`lesson-move-up-${idx}`}
-                      className="w-7 h-7 rounded-lg border border-[#DCE5F0] bg-[#F8FBFF] text-[#102A43] hover:bg-[#EEF4FA] disabled:opacity-40 inline-flex items-center justify-center cursor-pointer text-xs"
+                      className="w-8 h-8 rounded-lg border border-[#DCE5F0] bg-[#F8FBFF] text-[#102A43] hover:bg-[#EEF4FA] disabled:opacity-40 inline-flex items-center justify-center cursor-pointer text-sm"
                     >
                       <i className="bi bi-arrow-up" aria-hidden="true" />
                     </button>
@@ -176,28 +176,28 @@ export function CourseLessonsEditor({
                       aria-label={`تحريك ${ordinalLabel} للأسفل`}
                       title="تحريك للأسفل"
                       data-testid={`lesson-move-down-${idx}`}
-                      className="w-7 h-7 rounded-lg border border-[#DCE5F0] bg-[#F8FBFF] text-[#102A43] hover:bg-[#EEF4FA] disabled:opacity-40 inline-flex items-center justify-center cursor-pointer text-xs"
+                      className="w-8 h-8 rounded-lg border border-[#DCE5F0] bg-[#F8FBFF] text-[#102A43] hover:bg-[#EEF4FA] disabled:opacity-40 inline-flex items-center justify-center cursor-pointer text-sm"
                     >
                       <i className="bi bi-arrow-down" aria-hidden="true" />
                     </button>
 
                     {confirmDeleteIndex === idx ? (
-                      <div className="inline-flex items-center gap-1 bg-[#FEF2F2] border border-[#FECACA] px-2 py-1 rounded-lg">
-                        <span className="text-[11px] font-semibold text-[#991B1B]">
+                      <div className="inline-flex items-center gap-1.5 bg-[#FEF2F2] border border-[#FECACA] px-2.5 py-1 rounded-lg">
+                        <span className="text-sm font-semibold text-[#991B1B]">
                           حذف الدرس؟
                         </span>
                         <button
                           type="button"
                           onClick={() => handleDeleteLesson(idx)}
                           data-testid={`lesson-confirm-delete-${idx}`}
-                          className="text-[11px] font-bold text-[#991B1B] underline cursor-pointer px-1"
+                          className="text-sm font-bold text-[#991B1B] underline cursor-pointer px-1"
                         >
                           تأكيد
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteIndex(null)}
-                          className="text-[11px] font-semibold text-[#64748B] cursor-pointer px-1"
+                          className="text-sm font-semibold text-[#64748B] cursor-pointer px-1"
                         >
                           إلغاء
                         </button>
@@ -208,7 +208,7 @@ export function CourseLessonsEditor({
                         onClick={() => setConfirmDeleteIndex(idx)}
                         data-testid={`lesson-delete-btn-${idx}`}
                         aria-label={`حذف ${ordinalLabel}`}
-                        className="px-2.5 py-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2] text-sm font-semibold inline-flex items-center gap-1 cursor-pointer"
                       >
                         <i className="bi bi-trash" aria-hidden="true" />
                         <span>حذف</span>
@@ -218,9 +218,9 @@ export function CourseLessonsEditor({
                 </div>
 
                 {/* Lesson Fields */}
-                <div className="row g-2.5">
+                <div className="row g-3">
                   <div className="col-12 col-md-5">
-                    <label className="block text-[11px] font-bold text-[#102A43] mb-1">
+                    <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                       عنوان الدرس ({ordinalLabel}) *
                     </label>
                     <input
@@ -231,12 +231,12 @@ export function CourseLessonsEditor({
                       }
                       placeholder={`مثال: مقدمة ${ordinalLabel} والمفاهيم الأساسية`}
                       data-testid={`lesson-title-input-${idx}`}
-                      className="jusoor-input w-full px-3 py-1.5 text-xs sm:text-sm"
+                      className="jusoor-input w-full px-3.5 py-2 text-[15px]"
                     />
                   </div>
 
                   <div className="col-12 col-sm-7 col-md-4">
-                    <label className="block text-[11px] font-bold text-[#102A43] mb-1">
+                    <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                       الوحدة / المحور (اختياري)
                     </label>
                     <input
@@ -246,12 +246,12 @@ export function CourseLessonsEditor({
                         handleUpdateLesson(idx, { moduleTitle: e.target.value })
                       }
                       placeholder="مثال: الوحدة الأولى"
-                      className="jusoor-input w-full px-3 py-1.5 text-xs sm:text-sm"
+                      className="jusoor-input w-full px-3.5 py-2 text-[15px]"
                     />
                   </div>
 
                   <div className="col-12 col-sm-5 col-md-3">
-                    <label className="block text-[11px] font-bold text-[#102A43] mb-1">
+                    <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                       المدة (دقيقة)
                     </label>
                     <input
@@ -264,22 +264,22 @@ export function CourseLessonsEditor({
                           durationMinutes: Number(e.target.value) || 20,
                         })
                       }
-                      className="jusoor-input w-full px-3 py-1.5 text-xs sm:text-sm font-mono-num"
+                      className="jusoor-input w-full px-3.5 py-2 text-[15px] font-mono-num"
                     />
                   </div>
 
-                  <div className="col-12 space-y-1.5">
+                  <div className="col-12 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <label className="text-[11px] font-bold text-[#102A43]">
+                      <label className="text-sm font-bold text-[#102A43]">
                         محتوى الدرس والشرح *
                       </label>
-                      <div className="flex flex-wrap items-center gap-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() =>
                             appendFormattingSnippet(idx, '## عنوان المحور')
                           }
-                          className="px-2 py-0.5 rounded border border-[#DCE5F0] bg-[#F8FBFF] hover:bg-[#EEF4FA] text-[10px] font-semibold text-[#102A43] cursor-pointer"
+                          className="px-2.5 py-1 rounded-lg border border-[#DCE5F0] bg-[#F8FBFF] hover:bg-[#EEF4FA] text-sm font-semibold text-[#102A43] cursor-pointer"
                         >
                           + عنوان فرعي
                         </button>
@@ -288,7 +288,7 @@ export function CourseLessonsEditor({
                           onClick={() =>
                             appendFormattingSnippet(idx, '- نقطة تعليمية مهمة')
                           }
-                          className="px-2 py-0.5 rounded border border-[#DCE5F0] bg-[#F8FBFF] hover:bg-[#EEF4FA] text-[10px] font-semibold text-[#102A43] cursor-pointer"
+                          className="px-2.5 py-1 rounded-lg border border-[#DCE5F0] bg-[#F8FBFF] hover:bg-[#EEF4FA] text-sm font-semibold text-[#102A43] cursor-pointer"
                         >
                           + نقطة قائمة
                         </button>
@@ -297,7 +297,7 @@ export function CourseLessonsEditor({
                           onClick={() =>
                             appendFormattingSnippet(idx, '**مصطلح مهم**')
                           }
-                          className="px-2 py-0.5 rounded border border-[#DCE5F0] bg-[#F8FBFF] hover:bg-[#EEF4FA] text-[10px] font-semibold text-[#102A43] cursor-pointer"
+                          className="px-2.5 py-1 rounded-lg border border-[#DCE5F0] bg-[#F8FBFF] hover:bg-[#EEF4FA] text-sm font-semibold text-[#102A43] cursor-pointer"
                         >
                           + نص عريض
                         </button>
@@ -312,13 +312,13 @@ export function CourseLessonsEditor({
                       }
                       data-testid={`lesson-content-input-${idx}`}
                       placeholder="اكتب شرح الدرس، النقاط الرئيسية، والتمارين العملية... (يدعم السطور المتعددة و ## العناوين و - القوائم)"
-                      className="jusoor-textarea w-full px-3 py-2 text-xs sm:text-sm leading-relaxed"
+                      className="jusoor-textarea w-full px-3.5 py-2.5 text-[15px] leading-relaxed"
                     />
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <label className="inline-flex items-center gap-2 text-xs font-medium text-[#172B4D] cursor-pointer">
+                  <label className="inline-flex items-center gap-2 text-sm font-medium text-[#172B4D] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={lesson.isFreePreview}
@@ -332,7 +332,7 @@ export function CourseLessonsEditor({
                   </label>
 
                   {rowError && (
-                    <span className="text-[11px] font-semibold text-[#991B1B]">
+                    <span className="text-sm font-semibold text-[#991B1B]">
                       {rowError}
                     </span>
                   )}
@@ -348,7 +348,7 @@ export function CourseLessonsEditor({
           <button
             type="button"
             onClick={handleAddLesson}
-            className="btn-jusoor-outline px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+            className="btn-jusoor-outline px-4 py-2 text-[15px] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <i className="bi bi-plus-lg" aria-hidden="true" />
             <span>إضافة درس جديد ({formatArabicLessonOrdinal(lessons.length)})</span>

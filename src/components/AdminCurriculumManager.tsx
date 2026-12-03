@@ -418,11 +418,11 @@ export function AdminCurriculumManager() {
     >
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h2 className="font-display text-lg sm:text-xl font-bold text-[#102A43] flex items-center gap-2 m-0">
+          <h2 className="jusoor-section-title text-[#102A43] flex items-center gap-2 m-0">
             <i className="bi bi-layers text-[#0F766E]" aria-hidden="true" />
             <span>إدارة المراحل التعليمية والمناهج الدراسية</span>
           </h2>
-          <p className="text-xs sm:text-sm text-[#64748B] mt-1 mb-0">
+          <p className="text-[15px] text-[#64748B] mt-1.5 mb-0">
             إدارة السنوات الدراسية، نسخ المناهج واستنساخها، الصفوف والشعب والمسارات، المواد وتصنيفاتها، وتعيين المعلّمين.
           </p>
         </div>
@@ -438,7 +438,7 @@ export function AdminCurriculumManager() {
               key={tab.code}
               type="button"
               onClick={() => setActiveSubTab(tab.code)}
-              className={`jusoor-tab-btn px-3 py-1.5 text-xs cursor-pointer whitespace-nowrap ${
+              className={`jusoor-tab-btn px-3.5 py-2 text-sm cursor-pointer whitespace-nowrap ${
                 activeSubTab === tab.code ? 'is-active' : ''
               }`}
             >
@@ -464,11 +464,11 @@ export function AdminCurriculumManager() {
                 onSubmit={handleCreateYear}
                 className="jusoor-subcard p-4 space-y-3 h-full"
               >
-                <div className="font-display text-sm font-bold text-[#102A43] flex items-center gap-1.5">
+                <div className="font-display text-base font-bold text-[#102A43] flex items-center gap-1.5">
                   <i className="bi bi-calendar-plus text-[#0F766E]" aria-hidden="true" />
                   <span>إضافة عام دراسي جديد</span>
                 </div>
-                <div className="row g-2">
+                <div className="row g-2.5">
                   <div className="col-12 col-sm-4">
                     <input
                       type="text"
@@ -476,7 +476,7 @@ export function AdminCurriculumManager() {
                       placeholder="الرمز (مثال: 2027/2028)"
                       value={newYearCode}
                       onChange={(e) => setNewYearCode(e.target.value)}
-                      className="jusoor-input w-full px-3 py-2 text-xs font-mono-num"
+                      className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
                     />
                   </div>
                   <div className="col-12 col-sm-4">
@@ -486,7 +486,7 @@ export function AdminCurriculumManager() {
                       placeholder="الاسم بالعربية"
                       value={newYearNameAr}
                       onChange={(e) => setNewYearNameAr(e.target.value)}
-                      className="jusoor-input w-full px-3 py-2 text-xs"
+                      className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                     />
                   </div>
                   <div className="col-12 col-sm-4">
@@ -496,13 +496,13 @@ export function AdminCurriculumManager() {
                       placeholder="الاسم بالإنجليزية"
                       value={newYearNameEn}
                       onChange={(e) => setNewYearNameEn(e.target.value)}
-                      className="jusoor-input w-full px-3 py-2 text-xs"
+                      className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                     />
                   </div>
                 </div>
                 <button
                   type="submit"
-                  className="btn-jusoor-navy px-4 py-2 text-xs cursor-pointer"
+                  className="btn-jusoor-navy px-4 py-2 text-[15px] cursor-pointer"
                 >
                   إضافة العام الدراسي
                 </button>
@@ -515,11 +515,11 @@ export function AdminCurriculumManager() {
                 className="jusoor-subcard p-4 space-y-3 h-full"
                 data-testid="copy-curriculum-version-form"
               >
-                <div className="font-display text-sm font-bold text-[#102A43] flex items-center gap-1.5">
+                <div className="font-display text-base font-bold text-[#102A43] flex items-center gap-1.5">
                   <i className="bi bi-copy text-[#0F766E]" aria-hidden="true" />
                   <span>نسخ نسخة منهج لعام جديد أو تحديث</span>
                 </div>
-                <div className="row g-2">
+                <div className="row g-2.5">
                   <div className="col-12 col-sm-6">
                     <select
                       value={copySourceVersionId}
@@ -528,7 +528,7 @@ export function AdminCurriculumManager() {
                           e.target.value ? Number(e.target.value) : ''
                         )
                       }
-                      className="jusoor-select w-full px-3 py-2 text-xs"
+                      className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                     >
                       {data.versions.map((v) => (
                         <option key={v.id} value={v.id}>
@@ -545,7 +545,7 @@ export function AdminCurriculumManager() {
                           e.target.value ? Number(e.target.value) : ''
                         )
                       }
-                      className="jusoor-select w-full px-3 py-2 text-xs"
+                      className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                     >
                       {data.academicYears.map((y) => (
                         <option key={y.id} value={y.id}>
@@ -561,7 +561,7 @@ export function AdminCurriculumManager() {
                       placeholder="كود النسخة الجديدة (EG-2027-2028-V1)"
                       value={copyVersionCode}
                       onChange={(e) => setCopyVersionCode(e.target.value)}
-                      className="jusoor-input w-full px-3 py-2 text-xs font-mono-num"
+                      className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
                     />
                   </div>
                   <div className="col-12 col-sm-6">
@@ -571,7 +571,7 @@ export function AdminCurriculumManager() {
                       placeholder="اسم النسخة بالعربية"
                       value={copyNameAr}
                       onChange={(e) => setCopyNameAr(e.target.value)}
-                      className="jusoor-input w-full px-3 py-2 text-xs"
+                      className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                     />
                   </div>
                   <div className="col-12 col-sm-6">
@@ -581,11 +581,11 @@ export function AdminCurriculumManager() {
                       placeholder="اسم النسخة بالإنجليزية"
                       value={copyNameEn}
                       onChange={(e) => setCopyNameEn(e.target.value)}
-                      className="jusoor-input w-full px-3 py-2 text-xs"
+                      className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                     />
                   </div>
                   <div className="col-12 col-sm-6 flex items-center">
-                    <label className="flex items-center gap-2 text-xs text-[#172B4D] px-1 cursor-pointer">
+                    <label className="flex items-center gap-2 text-sm text-[#172B4D] px-1 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={copyActivate}
@@ -597,7 +597,7 @@ export function AdminCurriculumManager() {
                 </div>
                 <button
                   type="submit"
-                  className="btn-jusoor-primary px-4 py-2 text-xs cursor-pointer"
+                  className="btn-jusoor-primary px-4 py-2 text-[15px] cursor-pointer"
                 >
                   استنساخ كافة المواد إلى النسخة الجديدة
                 </button>
@@ -606,7 +606,7 @@ export function AdminCurriculumManager() {
           </div>
 
           <div className="table-responsive border border-[#DCE5F0] rounded-xl">
-            <table className="table table-jusoor table-hover text-xs">
+            <table className="table table-jusoor table-hover text-sm">
               <thead>
                 <tr>
                   <th>الكود</th>
@@ -626,7 +626,7 @@ export function AdminCurriculumManager() {
                       </td>
                       <td>
                         <div className="font-semibold text-[#102A43]">{v.nameAr}</div>
-                        <div className="text-[11px] text-[#64748B]">{v.nameEn}</div>
+                        <div className="text-sm text-[#64748B]">{v.nameEn}</div>
                       </td>
                       <td>{yr?.nameAr || v.academicYearId}</td>
                       <td className="font-semibold">
@@ -677,16 +677,16 @@ export function AdminCurriculumManager() {
                 onSubmit={handleCreateMasterSubject}
                 className="jusoor-subcard p-4 space-y-3 h-full"
               >
-                <div className="font-display text-sm font-bold text-[#102A43] flex items-center gap-1.5">
+                <div className="font-display text-base font-bold text-[#102A43] flex items-center gap-1.5">
                   <i className="bi bi-book text-[#0F766E]" aria-hidden="true" />
                   <span>إنشاء مادة دراسية أساسية جديدة</span>
                 </div>
-                <div className="row g-2">
+                <div className="row g-2.5">
                   <div className="col-12 col-sm-4">
                     <select
                       value={newMasterSubjFieldId}
                       onChange={(e) => setNewMasterSubjFieldId(Number(e.target.value))}
-                      className="jusoor-select w-full px-3 py-2 text-xs"
+                      className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                     >
                       {data.fields.map((f) => (
                         <option key={f.id} value={f.id}>
@@ -702,7 +702,7 @@ export function AdminCurriculumManager() {
                       placeholder="اسم المادة بالعربية"
                       value={newMasterSubjAr}
                       onChange={(e) => setNewMasterSubjAr(e.target.value)}
-                      className="jusoor-input w-full px-3 py-2 text-xs"
+                      className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                     />
                   </div>
                   <div className="col-12 col-sm-4">
@@ -712,13 +712,13 @@ export function AdminCurriculumManager() {
                       placeholder="Subject Name (EN)"
                       value={newMasterSubjEn}
                       onChange={(e) => setNewMasterSubjEn(e.target.value)}
-                      className="jusoor-input w-full px-3 py-2 text-xs"
+                      className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                     />
                   </div>
                 </div>
                 <button
                   type="submit"
-                  className="btn-jusoor-navy px-4 py-2 text-xs cursor-pointer"
+                  className="btn-jusoor-navy px-4 py-2 text-[15px] cursor-pointer"
                 >
                   إضافة للدليل الرئيسي
                 </button>
@@ -730,11 +730,11 @@ export function AdminCurriculumManager() {
                 onSubmit={handleAddCurriculumSubject}
                 className="jusoor-subcard p-4 space-y-3 h-full"
               >
-                <div className="font-display text-sm font-bold text-[#102A43] flex items-center gap-1.5">
+                <div className="font-display text-base font-bold text-[#102A43] flex items-center gap-1.5">
                   <i className="bi bi-plus-circle text-[#0F766E]" aria-hidden="true" />
                   <span>إضافة مادة لصف/شعبة/مسار في النسخة المحددة</span>
                 </div>
-                <div className="row g-2">
+                <div className="row g-2.5">
                   <div className="col-12 col-sm-6">
                     <select
                       value={csGradeId}
@@ -743,7 +743,7 @@ export function AdminCurriculumManager() {
                         setCsDivisionId('');
                         setCsPathwayId('');
                       }}
-                      className="jusoor-select w-full px-3 py-2 text-xs"
+                      className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                     >
                       {data.grades.map((g) => (
                         <option key={g.id} value={g.id}>
@@ -756,7 +756,7 @@ export function AdminCurriculumManager() {
                     <select
                       value={csSubjectId}
                       onChange={(e) => setCsSubjectId(Number(e.target.value))}
-                      className="jusoor-select w-full px-3 py-2 text-xs"
+                      className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                     >
                       {data.masterSubjects.map((s) => (
                         <option key={s.id} value={s.id}>
@@ -773,7 +773,7 @@ export function AdminCurriculumManager() {
                         onChange={(e) =>
                           setCsDivisionId(e.target.value ? Number(e.target.value) : '')
                         }
-                        className="jusoor-select w-full px-3 py-2 text-xs"
+                        className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                       >
                         <option value="">اختر الشعبة...</option>
                         {csDivisionOptions.map((d) => (
@@ -792,7 +792,7 @@ export function AdminCurriculumManager() {
                         onChange={(e) =>
                           setCsPathwayId(e.target.value ? Number(e.target.value) : '')
                         }
-                        className="jusoor-select w-full px-3 py-2 text-xs"
+                        className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                       >
                         <option value="">اختر المسار...</option>
                         {csPathwayOptions.map((p) => (
@@ -808,7 +808,7 @@ export function AdminCurriculumManager() {
                     <select
                       value={csSubjectType}
                       onChange={(e) => setCsSubjectType(e.target.value)}
-                      className="jusoor-select w-full px-3 py-2 text-xs"
+                      className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                     >
                       <option value="CORE">أساسية (CORE)</option>
                       <option value="SPECIALIZATION">تخصصية (SPECIALIZATION)</option>
@@ -827,12 +827,12 @@ export function AdminCurriculumManager() {
                       placeholder="نسبة النجاح (مثال: 70 اختياري)"
                       value={csPassThreshold}
                       onChange={(e) => setCsPassThreshold(e.target.value)}
-                      className="jusoor-input w-full px-3 py-2 text-xs font-mono-num"
+                      className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
                     />
                   </div>
                 </div>
 
-                <div className="flex flex-wrap gap-3 text-xs text-[#172B4D]">
+                <div className="flex flex-wrap gap-3 text-sm text-[#172B4D]">
                   <label className="flex items-center gap-1.5 cursor-pointer">
                     <input
                       type="checkbox"
@@ -893,7 +893,7 @@ export function AdminCurriculumManager() {
 
                 <button
                   type="submit"
-                  className="btn-jusoor-primary px-4 py-2 text-xs cursor-pointer"
+                  className="btn-jusoor-primary px-4 py-2 text-[15px] cursor-pointer"
                 >
                   إضافة المادة للمنهج
                 </button>
@@ -909,7 +909,7 @@ export function AdminCurriculumManager() {
                 setSelectedVersionId(e.target.value ? Number(e.target.value) : '')
               }
               aria-label="تصفية بنسخة المنهج"
-              className="jusoor-select px-3 py-2 text-xs"
+              className="jusoor-select px-3.5 py-2.5 text-[15px]"
             >
               {data.versions.map((v) => (
                 <option key={v.id} value={v.id}>
@@ -923,7 +923,7 @@ export function AdminCurriculumManager() {
                 setSelectedGradeId(e.target.value ? Number(e.target.value) : '')
               }
               aria-label="تصفية بالصف الدراسي"
-              className="jusoor-select px-3 py-2 text-xs"
+              className="jusoor-select px-3.5 py-2.5 text-[15px]"
             >
               <option value="">كل الصفوف الدراسية</option>
               {data.grades.map((g) => (
@@ -932,13 +932,13 @@ export function AdminCurriculumManager() {
                 </option>
               ))}
             </select>
-            <span className="text-xs text-[#64748B] tabular-nums">
+            <span className="text-sm text-[#64748B] tabular-nums">
               إجمالي السجلات المعروضة: {data.curriculumSubjects.length}
             </span>
           </div>
 
           <div className="table-responsive border border-[#DCE5F0] rounded-xl max-h-96 overflow-y-auto">
-            <table className="table table-jusoor table-hover text-xs">
+            <table className="table table-jusoor table-hover text-sm">
               <thead className="sticky top-0">
                 <tr>
                   <th>المادة</th>
@@ -1025,7 +1025,7 @@ export function AdminCurriculumManager() {
             onSubmit={handleAdminAssignTeacher}
             className="jusoor-subcard p-4 space-y-3"
           >
-            <div className="font-display text-sm font-bold text-[#102A43] flex items-center gap-1.5">
+            <div className="font-display text-base font-bold text-[#102A43] flex items-center gap-1.5">
               <i className="bi bi-people text-[#0F766E]" aria-hidden="true" />
               <span>ربط معلّم بمادة منهجية وصف دراسي (متعدد إلى متعدد M:N)</span>
             </div>
@@ -1034,7 +1034,7 @@ export function AdminCurriculumManager() {
                 <select
                   value={assignTeacherId}
                   onChange={(e) => setAssignTeacherId(Number(e.target.value))}
-                  className="jusoor-select w-full px-3 py-2 text-xs"
+                  className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                 >
                   {data.teachers.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -1047,7 +1047,7 @@ export function AdminCurriculumManager() {
                 <select
                   value={assignCurrSubjectId}
                   onChange={(e) => setAssignCurrSubjectId(Number(e.target.value))}
-                  className="jusoor-select w-full px-3 py-2 text-xs"
+                  className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                 >
                   {data.curriculumSubjects.slice(0, 150).map((cs) => {
                     const gr = data.grades.find((g) => g.id === cs.gradeId);
@@ -1067,13 +1067,13 @@ export function AdminCurriculumManager() {
                   value={assignRate}
                   onChange={(e) => setAssignRate(e.target.value)}
                   placeholder="السعر بالدولار"
-                  className="jusoor-input w-full px-3 py-2 text-xs font-mono-num"
+                  className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
                 />
               </div>
             </div>
             <button
               type="submit"
-              className="btn-jusoor-primary px-4 py-2 text-xs cursor-pointer"
+              className="btn-jusoor-primary px-4 py-2 text-[15px] cursor-pointer"
             >
               تعيين المعلّم للمادة
             </button>
@@ -1089,10 +1089,10 @@ export function AdminCurriculumManager() {
               {data.teacherAssignments.map((a) => (
                 <div
                   key={a.id}
-                  className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs bg-white"
+                  className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm bg-white"
                 >
                   <div>
-                    <span className="font-bold text-[#102A43]">{a.teacherName}</span>
+                    <span className="text-[15px] font-bold text-[#102A43]">{a.teacherName}</span>
                     {' · '}
                     <span className="font-semibold text-[#0F766E]">
                       {a.subjectNameAr}
@@ -1103,7 +1103,7 @@ export function AdminCurriculumManager() {
                       {a.divisionNameAr ? ` / ${a.divisionNameAr}` : ''}
                       {a.pathwayNameAr ? ` / ${a.pathwayNameAr}` : ''}
                     </span>
-                    <div className="text-[11px] text-[#64748B] mt-0.5">
+                    <div className="text-sm text-[#64748B] mt-1">
                       اللغات:{' '}
                       {(a.languagesOffered || [])
                         .map((l) => LANGUAGE_OF_INSTRUCTION_LABELS[l]?.ar || l)
@@ -1114,7 +1114,7 @@ export function AdminCurriculumManager() {
                   <button
                     type="button"
                     onClick={() => handleAdminDeleteAssignment(a.id)}
-                    className="text-[#DC2626] hover:underline font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    className="text-[#DC2626] hover:underline font-semibold text-[15px] inline-flex items-center gap-1 cursor-pointer"
                   >
                     <i className="bi bi-trash3" aria-hidden="true" />
                     <span>حذف</span>
@@ -1128,10 +1128,10 @@ export function AdminCurriculumManager() {
 
       {/* Sub-tab 4: Systems, Grades, Divisions & Pathways */}
       {activeSubTab === 'HIERARCHY' && (
-        <div className="row g-3 text-xs">
+        <div className="row g-3 text-sm">
           <div className="col-12 col-md-6">
-            <div className="jusoor-subcard p-4 space-y-2 h-full">
-              <h3 className="font-display text-sm font-bold text-[#102A43] m-0">
+            <div className="jusoor-subcard p-4 space-y-2.5 h-full">
+              <h3 className="font-display text-base font-bold text-[#102A43] m-0">
                 الأنظمة التعليمية ({data.systems.length})
               </h3>
               <ul className="divide-y divide-[#DCE5F0] list-none p-0 m-0">
@@ -1149,8 +1149,8 @@ export function AdminCurriculumManager() {
           </div>
 
           <div className="col-12 col-md-6">
-            <div className="jusoor-subcard p-4 space-y-2 h-full">
-              <h3 className="font-display text-sm font-bold text-[#102A43] m-0">
+            <div className="jusoor-subcard p-4 space-y-2.5 h-full">
+              <h3 className="font-display text-base font-bold text-[#102A43] m-0">
                 الشعب والمسارات التخصصية ({data.divisions.length + data.pathways.length})
               </h3>
               <div className="space-y-1.5 max-h-64 overflow-y-auto">

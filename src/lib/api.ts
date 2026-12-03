@@ -127,6 +127,14 @@ export const ENROLLMENT_STATUS_LABELS_AR: Record<string, string> = {
 };
 
 export {
+  buildCheckoutPath,
+  parseCheckoutSearchParams,
+  CHECKOUT_SERVICE_TYPE_LABELS_AR,
+  type CheckoutServiceType,
+  type CheckoutTargetParams,
+} from './checkoutDomain.ts';
+
+export {
   formatCurrencyPrice,
   formatOfflineAddress,
   isOfflineDeliveryMode,
@@ -175,7 +183,7 @@ export {
   type MessageTextToken,
   type SafeMessageLinkPreview,
   type NotificationVisualMeta,
-} from './domain';
+} from './domain.ts';
 
 export {
   DEFAULT_WELCOME_BONUS_AMOUNT,
@@ -200,7 +208,7 @@ export {
   type DisputeStatus,
   type LedgerEntrySide,
   type LedgerAccountCode,
-} from './walletDomain';
+} from './walletDomain.ts';
 
 export const DELIVERY_MODE_LABELS_AR: Record<string, string> = {
   ONLINE: 'عن بُعد (أونلاين)',
@@ -1837,6 +1845,70 @@ export async function resolveAdminDispute(
     body: JSON.stringify(payload),
   });
 }
+
+export interface CheckoutPreviewItem {
+  serviceType: 'COURSE_ENROLLMENT' | 'TASK_OFFER' | 'BOOKING' | 'SESSION_ENROLLMENT';
+  entitySummary: {
+    id: number;
+    secondaryId?: number;
+  };
+  title: string;
+  subtitle: string | null;
+  imageUrl: string | null;
+  providerId: number;
+  providerName: string;
+  originalPrice: number;
+  buyerFee: number;
+  totalAmount: number;
+  currency: string;
+  commissionRatePercent: number;
+  platformCommissionPreview: number;
+  providerNetPreview: number;
+  escrowDays: number;
+  isFree: boolean;
+  wallet: {
+    availableBalance: number;
+    isFrozen: boolean;
+  };
+  hasSufficientBalance: boolean;
+  missingAmount: number;
+  eligible: boolean;
+  ineligibleCode: string | null;
+  ineligibleReason: string | null;
+  serviceReturnUrl: string;
+  successPrimaryUrl: string;
+  successPrimaryLabel: string;
+}
+
+export interface CheckoutPreviewResponse {
+  preview: CheckoutPreviewItem;
+  disclaimer: string;
+  shortDisclaimer: string;
+  virtualBadge: string;
+}
+
+export async function fetchCheckoutPreview(
+  target:
+    | { type: 'COURSE_ENROLLMENT'; courseId: number }
+    | { type: 'TASK_OFFER'; taskId: number; offerId: number }
+    | { type: 'BOOKING'; availabilityId: number }
+    | { type: 'SESSION_ENROLLMENT'; sessionId: number }
+): Promise<CheckoutPreviewResponse> {
+  const qs = new URLSearchParams();
+  qs.set('type', target.type);
+  if (target.type === 'COURSE_ENROLLMENT') {
+    qs.set('courseId', String(target.courseId));
+  } else if (target.type === 'TASK_OFFER') {
+    qs.set('taskId', String(target.taskId));
+    qs.set('offerId', String(target.offerId));
+  } else if (target.type === 'BOOKING') {
+    qs.set('availabilityId', String(target.availabilityId));
+  } else {
+    qs.set('sessionId', String(target.sessionId));
+  }
+  return apiFetch<CheckoutPreviewResponse>(`/api/checkout/preview?${qs.toString()}`);
+}
+
 
 
 

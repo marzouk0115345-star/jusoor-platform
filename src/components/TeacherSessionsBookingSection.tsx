@@ -1,7 +1,8 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   apiFetch,
+  buildCheckoutPath,
   confirmSessionEnrollmentCompletion,
   createIdempotencyKey,
   SESSION_TYPE_LABELS_AR,
@@ -80,6 +81,7 @@ export function TeacherSessionsBookingSection({
   onBookingUpdated,
 }: TeacherSessionsBookingSectionProps) {
   const { user, openAuthModal, locale, refreshUser } = useAuth();
+  const navigate = useNavigate();
   const isAr = locale === 'ar';
 
   const [sessions, setSessions] = useState<TeachingSessionItem[]>([]);
@@ -247,6 +249,19 @@ export function TeacherSessionsBookingSection({
   const handleRequestSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!requestModalSession) return;
+    const isPaid = Number(requestModalSession.price || 0) > 0;
+    if (isPaid) {
+      const targetUrl = buildCheckoutPath({
+        type: 'SESSION_ENROLLMENT',
+        sessionId: requestModalSession.id,
+        notes: notes.trim() || undefined,
+      });
+      setRequestModalSession(null);
+      setDetailModalSession(null);
+      setNotes('');
+      navigate(targetUrl);
+      return;
+    }
     setSubmitting(true);
     setError(null);
     setFeedback(null);
@@ -388,11 +403,11 @@ export function TeacherSessionsBookingSection({
       {/* Header + Primary Type & Delivery Controls */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h2 className="font-display text-lg sm:text-xl font-bold text-[#102A43] flex items-center gap-2 m-0">
+          <h2 className="jusoor-section-title flex items-center gap-2 m-0">
             <i className="bi bi-calendar2-week text-[#0F766E]" aria-hidden="true" />
             <span>{title}</span>
           </h2>
-          <p className="text-xs sm:text-sm text-[#64748B] mt-1 mb-0">{subtitle}</p>
+          <p className="text-sm sm:text-[15px] text-[#64748B] mt-1 mb-0">{subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -415,7 +430,7 @@ export function TeacherSessionsBookingSection({
                 role="tab"
                 aria-selected={typeFilter === item.code}
                 onClick={() => setTypeFilter(item.code)}
-                className={`jusoor-tab-btn px-3 py-1.5 text-xs cursor-pointer whitespace-nowrap ${
+                className={`jusoor-tab-btn px-3.5 py-2 text-[15px] cursor-pointer whitespace-nowrap ${
                   typeFilter === item.code ? 'is-active' : ''
                 }`}
               >
@@ -428,7 +443,7 @@ export function TeacherSessionsBookingSection({
             value={deliveryFilter}
             onChange={(e) => setDeliveryFilter(e.target.value)}
             aria-label={isAr ? 'طريقة تقديم الجلسة' : 'Delivery mode'}
-            className="jusoor-select px-3 py-1.5 text-xs"
+            className="jusoor-select px-3.5 py-2 text-[15px]"
           >
             <option value="">{isAr ? 'كل طرق التقديم' : 'All Modes'}</option>
             <option value="ONLINE">
@@ -442,14 +457,14 @@ export function TeacherSessionsBookingSection({
       </div>
 
       {/* Extended Filters Bar */}
-      <div className="jusoor-subcard p-3.5 sm:p-4 space-y-3">
+      <div className="jusoor-subcard p-4 space-y-3">
         <div className="row g-2.5">
           {teacherId &&
           teacherAssignments &&
           teacherAssignments.length > 0 &&
           onSelectCurriculumContext ? (
             <div className="col-12 col-lg-6">
-              <label className="block text-[11px] font-semibold text-[#64748B] mb-1">
+              <label className="block text-sm font-semibold text-[#64748B] mb-1.5">
                 {isAr
                   ? 'تصفية حسب المادة والصف الدراسي'
                   : 'Filter by Subject & Grade'}
@@ -466,7 +481,7 @@ export function TeacherSessionsBookingSection({
                     ? 'تصفية حسب المادة والصف الدراسي'
                     : 'Filter by Subject & Grade'
                 }
-                className="jusoor-select w-full px-3 py-2 text-xs"
+                className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
               >
                 <option value="">
                   {isAr
@@ -501,7 +516,7 @@ export function TeacherSessionsBookingSection({
                       setSelectedPathwayId('');
                     }}
                     aria-label={isAr ? 'النظام التعليمي' : 'Educational System'}
-                    className="jusoor-select w-full px-3 py-2 text-xs"
+                    className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                   >
                     <option value="">
                       {isAr ? 'كل المراحل / الأنظمة' : 'All Educational Systems'}
@@ -524,7 +539,7 @@ export function TeacherSessionsBookingSection({
                     }}
                     disabled={!selectedSystemId}
                     aria-label={isAr ? 'الصف الدراسي' : 'Grade'}
-                    className="jusoor-select w-full px-3 py-2 text-xs disabled:opacity-60"
+                    className="jusoor-select w-full px-3.5 py-2.5 text-[15px] disabled:opacity-60"
                   >
                     <option value="">{isAr ? 'كل الصفوف' : 'All Grades'}</option>
                     {overview.grades
@@ -543,7 +558,7 @@ export function TeacherSessionsBookingSection({
                       value={selectedDivisionId}
                       onChange={(e) => setSelectedDivisionId(e.target.value)}
                       aria-label={isAr ? 'الشعبة' : 'Division'}
-                      className="jusoor-select w-full px-3 py-2 text-xs"
+                      className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                     >
                       <option value="">
                         {isAr ? 'كل الشعب' : 'All Divisions'}
@@ -565,7 +580,7 @@ export function TeacherSessionsBookingSection({
                       value={selectedPathwayId}
                       onChange={(e) => setSelectedPathwayId(e.target.value)}
                       aria-label={isAr ? 'المسار' : 'Pathway'}
-                      className="jusoor-select w-full px-3 py-2 text-xs"
+                      className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                     >
                       <option value="">
                         {isAr ? 'كل المسارات' : 'All Pathways'}
@@ -586,7 +601,7 @@ export function TeacherSessionsBookingSection({
                     value={selectedSubjectId}
                     onChange={(e) => setSelectedSubjectId(e.target.value)}
                     aria-label={isAr ? 'المادة الدراسية' : 'Subject'}
-                    className="jusoor-select w-full px-3 py-2 text-xs"
+                    className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                   >
                     <option value="">
                       {isAr ? 'كل المواد الدراسية' : 'All Subjects'}
@@ -605,7 +620,7 @@ export function TeacherSessionsBookingSection({
           <div className="col-12 col-sm-6 col-lg-3">
             <div className="relative">
               <i
-                className="bi bi-search text-[#64748B] text-xs absolute start-3 top-1/2 -translate-y-1/2"
+                className="bi bi-search text-[#64748B] text-[15px] absolute start-3.5 top-1/2 -translate-y-1/2"
                 aria-hidden="true"
               />
               <input
@@ -618,7 +633,7 @@ export function TeacherSessionsBookingSection({
                     : 'Search title, teacher, city...'
                 }
                 aria-label={isAr ? 'بحث في الجلسات' : 'Search sessions'}
-                className="jusoor-input w-full ps-8 pe-3 py-2 text-xs"
+                className="jusoor-input w-full ps-10 pe-3.5 py-2.5 text-[15px]"
               />
             </div>
           </div>
@@ -629,7 +644,7 @@ export function TeacherSessionsBookingSection({
               value={dateFilter}
               onChange={(e) => setDateFilter(e.target.value)}
               aria-label={isAr ? 'تصفية بتاريخ الجلسة' : 'Session date'}
-              className="jusoor-input w-full px-3 py-2 text-xs font-mono-num"
+              className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
             />
           </div>
 
@@ -642,7 +657,7 @@ export function TeacherSessionsBookingSection({
                 onChange={(e) => setMinPriceFilter(e.target.value)}
                 placeholder={isAr ? 'أقل سعر (ج.م)' : 'Min EGP'}
                 aria-label={isAr ? 'الحد الأدنى للسعر' : 'Min price'}
-                className="jusoor-input w-full px-2.5 py-2 text-xs font-mono-num"
+                className="jusoor-input w-full px-3 py-2.5 text-[15px] font-mono-num"
               />
               <input
                 type="number"
@@ -651,13 +666,13 @@ export function TeacherSessionsBookingSection({
                 onChange={(e) => setMaxPriceFilter(e.target.value)}
                 placeholder={isAr ? 'أعلى سعر (ج.م)' : 'Max EGP'}
                 aria-label={isAr ? 'الحد الأقصى للسعر' : 'Max price'}
-                className="jusoor-input w-full px-2.5 py-2 text-xs font-mono-num"
+                className="jusoor-input w-full px-3 py-2.5 text-[15px] font-mono-num"
               />
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B] pt-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[#64748B] pt-1">
           <span className="tabular-nums font-medium">
             {loading
               ? isAr
@@ -749,7 +764,7 @@ export function TeacherSessionsBookingSection({
                     data-testid={`session-card-${s.id}`}
                   >
                     <div className="space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                         <div className="flex flex-wrap items-center gap-1.5 text-[#64748B]">
                           <span className="inline-flex items-center gap-1.5 font-semibold text-[#102A43]">
                             <i
@@ -779,7 +794,7 @@ export function TeacherSessionsBookingSection({
                           </span>
                         </div>
 
-                        <span className="font-mono-num font-bold text-sm text-[#102A43]">
+                        <span className="font-mono-num font-bold text-base text-[#102A43]">
                           {Number(s.price) <= 0
                             ? isAr
                               ? 'مجانية'
@@ -790,13 +805,13 @@ export function TeacherSessionsBookingSection({
 
                       <div>
                         <h3
-                          className="font-display text-base font-bold text-[#102A43] leading-snug m-0"
+                          className="jusoor-card-title leading-snug m-0"
                           dir="auto"
                         >
                           {s.title}
                         </h3>
                         {(s.subjectNameAr || s.gradeNameAr || s.stageNameAr) && (
-                          <div className="text-xs text-[#247BA0] font-semibold mt-1">
+                          <div className="text-sm text-[#247BA0] font-semibold mt-1">
                             {[
                               s.subjectNameAr,
                               s.gradeNameAr || s.stageNameAr,
@@ -808,7 +823,7 @@ export function TeacherSessionsBookingSection({
                           </div>
                         )}
                         {showTeacherName && (
-                          <div className="text-xs text-[#64748B] mt-1">
+                          <div className="text-sm text-[#64748B] mt-1">
                             {isAr ? 'المعلّم:' : 'Teacher:'}{' '}
                             <Link
                               to={`/instructors/${s.teacherUserId}`}
@@ -822,14 +837,14 @@ export function TeacherSessionsBookingSection({
 
                       {s.description && (
                         <p
-                          className="text-xs text-[#64748B] leading-relaxed line-clamp-2 m-0"
+                          className="text-[15px] text-[#64748B] leading-relaxed line-clamp-2 m-0"
                           dir="auto"
                         >
                           {s.description}
                         </p>
                       )}
 
-                      <div className="space-y-1.5 text-xs text-[#64748B] pt-1">
+                      <div className="space-y-1.5 text-sm text-[#64748B] pt-1">
                         <div className="flex items-center gap-1.5 font-mono-num">
                           <i
                             className="bi bi-clock text-[#0F766E] shrink-0"
@@ -874,7 +889,7 @@ export function TeacherSessionsBookingSection({
 
                         {s.sessionType === 'GROUP' && (
                           <div className="pt-1 space-y-1">
-                            <div className="flex items-center justify-between text-xs tabular-nums">
+                            <div className="flex items-center justify-between text-sm tabular-nums">
                               <span>
                                 {isAr
                                   ? `السعة: ${s.acceptedCount} / ${s.capacity} مقعد`
@@ -908,7 +923,7 @@ export function TeacherSessionsBookingSection({
                       <button
                         type="button"
                         onClick={() => setDetailModalSession(s)}
-                        className="btn-jusoor-outline px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                        className="btn-jusoor-outline px-3.5 py-2 text-[15px] inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <i className="bi bi-info-circle" aria-hidden="true" />
                         <span>{isAr ? 'التفاصيل' : 'Details'}</span>
@@ -919,7 +934,7 @@ export function TeacherSessionsBookingSection({
                         myEnr.status === 'ACCEPTED') ? (
                         <div className="flex flex-wrap items-center gap-2">
                           <span
-                            className={`text-xs font-bold ${
+                            className={`text-sm font-bold ${
                               myEnr.status === 'ACCEPTED'
                                 ? 'text-[#0F766E]'
                                 : 'text-[#B45309]'
@@ -930,7 +945,7 @@ export function TeacherSessionsBookingSection({
                           </span>
                           {myEnr.payment && (
                             <span
-                              className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                              className={`px-2.5 py-0.5 rounded text-sm font-bold ${
                                 myEnr.payment.status === 'RELEASED'
                                   ? 'bg-[#E8F8F5] text-[#0F766E]'
                                   : myEnr.payment.status === 'FROZEN'
@@ -947,7 +962,7 @@ export function TeacherSessionsBookingSection({
                               href={s.meetingUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="btn-jusoor-primary px-3 py-1.5 text-xs"
+                              className="btn-jusoor-primary px-3.5 py-2 text-[15px]"
                             >
                               {isAr ? 'رابط الجلسة' : 'Join Link'}
                             </a>
@@ -959,7 +974,7 @@ export function TeacherSessionsBookingSection({
                                 onClick={() =>
                                   handleConfirmEnrollmentCompletion(myEnr.id)
                                 }
-                                className="btn-jusoor-navy px-3 py-1.5 text-xs cursor-pointer"
+                                className="btn-jusoor-navy px-3.5 py-2 text-[15px] cursor-pointer"
                               >
                                 تأكيد إتمام الجلسة وتحرير الأرباح
                               </button>
@@ -975,7 +990,7 @@ export function TeacherSessionsBookingSection({
                                     amount: myEnr.payment!.amount,
                                   })
                                 }
-                                className="px-2.5 py-1.5 border border-[#FDE68A] bg-[#FFFBEB] text-[#92400E] text-xs font-semibold rounded-lg cursor-pointer"
+                                className="px-3 py-2 border border-[#FDE68A] bg-[#FFFBEB] text-[#92400E] text-[15px] font-semibold rounded-lg cursor-pointer"
                               >
                                 فتح نزاع
                               </button>
@@ -984,7 +999,7 @@ export function TeacherSessionsBookingSection({
                             <button
                               type="button"
                               onClick={() => handleCancelEnrollment(myEnr.id)}
-                              className="px-3 py-1.5 border border-[#FECACA] text-[#991B1B] hover:bg-[#FEF2F2] text-xs font-semibold rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                              className="px-3.5 py-2 border border-[#FECACA] text-[#991B1B] hover:bg-[#FEF2F2] text-[15px] font-semibold rounded-lg inline-flex items-center gap-1 cursor-pointer"
                             >
                               <i className="bi bi-x-circle" aria-hidden="true" />
                               <span>{isAr ? 'إلغاء واسترداد' : 'Cancel'}</span>
@@ -992,7 +1007,7 @@ export function TeacherSessionsBookingSection({
                           )}
                         </div>
                       ) : isOwnSession ? (
-                        <span className="text-xs text-[#64748B]">
+                        <span className="text-sm text-[#64748B]">
                           {isAr ? 'جلستك الخاصة' : 'Your own session'}
                         </span>
                       ) : s.isRegistrationOpen ? (
@@ -1007,7 +1022,7 @@ export function TeacherSessionsBookingSection({
                             setError(null);
                             setRequestModalSession(s);
                           }}
-                          className="btn-jusoor-primary flex-1 py-2 px-4 text-xs sm:text-sm cursor-pointer whitespace-nowrap"
+                          className="btn-jusoor-primary flex-1 py-2.5 px-4 text-[15px] cursor-pointer whitespace-nowrap"
                         >
                           {s.sessionType === 'ONE_TO_ONE'
                             ? isAr
@@ -1018,7 +1033,7 @@ export function TeacherSessionsBookingSection({
                             : 'Join Group Session'}
                         </button>
                       ) : (
-                        <span className="text-xs text-[#64748B]">
+                        <span className="text-sm text-[#64748B]">
                           {s.isFull
                             ? isAr
                               ? 'اكتملت المقاعد المتاحة'
@@ -1036,7 +1051,7 @@ export function TeacherSessionsBookingSection({
           </div>
 
           {totalPages > 1 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#DCE5F0] text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#DCE5F0] text-sm">
               <span className="text-[#64748B] tabular-nums">
                 {isAr
                   ? `صفحة ${page} من ${totalPages} (إجمالي ${total} جلسة)`
@@ -1047,7 +1062,7 @@ export function TeacherSessionsBookingSection({
                   type="button"
                   disabled={page <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="btn-jusoor-outline px-3 py-1.5 text-xs disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
+                  className="btn-jusoor-outline px-3.5 py-2 text-[15px] disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
                 >
                   <i
                     className={`bi ${
@@ -1061,7 +1076,7 @@ export function TeacherSessionsBookingSection({
                   type="button"
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="btn-jusoor-outline px-3 py-1.5 text-xs disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
+                  className="btn-jusoor-outline px-3.5 py-2 text-[15px] disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
                 >
                   <span>{isAr ? 'التالي' : 'Next'}</span>
                   <i
@@ -1087,30 +1102,30 @@ export function TeacherSessionsBookingSection({
           <div className="jusoor-card w-full max-w-lg p-5 sm:p-6 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="text-xs text-[#0F766E] font-semibold">
+                <div className="text-sm text-[#0F766E] font-semibold">
                   {SESSION_TYPE_LABELS_AR[detailModalSession.sessionType]} ·{' '}
                   {DELIVERY_MODE_LABELS_AR[detailModalSession.deliveryMode]}
                 </div>
-                <h3 className="font-display text-lg font-bold text-[#102A43] mt-1 mb-0">
+                <h3 className="jusoor-card-title mt-1 mb-0">
                   {detailModalSession.title}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setDetailModalSession(null)}
-                className="text-xs font-semibold text-[#64748B] hover:text-[#102A43] cursor-pointer"
+                className="text-sm font-semibold text-[#64748B] hover:text-[#102A43] cursor-pointer"
               >
                 {isAr ? 'إغلاق' : 'Close'}
               </button>
             </div>
 
             {detailModalSession.description && (
-              <p className="text-sm text-[#172B4D] leading-relaxed mb-0">
+              <p className="text-[15px] text-[#172B4D] leading-relaxed mb-0">
                 {detailModalSession.description}
               </p>
             )}
 
-            <dl className="jusoor-subcard p-4 row g-3 m-0 text-xs">
+            <dl className="jusoor-subcard p-4 row g-3 m-0 text-sm">
               <div className="col-12 col-sm-6">
                 <dt className="text-[#64748B]">{isAr ? 'المعلّم' : 'Teacher'}</dt>
                 <dd className="font-bold text-[#102A43] mt-0.5 mb-0">
@@ -1194,7 +1209,7 @@ export function TeacherSessionsBookingSection({
               <button
                 type="button"
                 onClick={() => setDetailModalSession(null)}
-                className="btn-jusoor-outline px-4 py-2 text-xs cursor-pointer"
+                className="btn-jusoor-outline px-4 py-2 text-[15px] cursor-pointer"
               >
                 {isAr ? 'إغلاق' : 'Close'}
               </button>
@@ -1212,7 +1227,7 @@ export function TeacherSessionsBookingSection({
                       setDetailModalSession(null);
                       setRequestModalSession(target);
                     }}
-                    className="btn-jusoor-primary px-4 py-2 text-xs cursor-pointer"
+                    className="btn-jusoor-primary px-4 py-2 text-[15px] cursor-pointer"
                   >
                     {detailModalSession.sessionType === 'ONE_TO_ONE'
                       ? isAr
@@ -1237,7 +1252,7 @@ export function TeacherSessionsBookingSection({
           data-testid="session-booking-confirmation-modal"
         >
           <div className="jusoor-card w-full max-w-md p-5 sm:p-6 space-y-4">
-            <h3 className="font-display text-lg font-bold text-[#102A43] m-0">
+            <h3 className="jusoor-card-title m-0">
               {requestModalSession.sessionType === 'ONE_TO_ONE'
                 ? isAr
                   ? 'تأكيد طلب جلسة فردية'
@@ -1247,12 +1262,12 @@ export function TeacherSessionsBookingSection({
                 : 'Confirm Group Session Request'}
             </h3>
 
-            <dl className="jusoor-subcard p-3.5 text-xs row g-2 m-0 text-[#172B4D]">
+            <dl className="jusoor-subcard p-4 text-sm row g-2.5 m-0 text-[#172B4D]">
               <div className="col-12">
                 <dt className="text-[#64748B]">
                   {isAr ? 'عنوان الجلسة' : 'Session Title'}
                 </dt>
-                <dd className="font-bold text-[#102A43] mt-0.5 mb-0">
+                <dd className="font-bold text-[15px] text-[#102A43] mt-0.5 mb-0">
                   {requestModalSession.title}
                 </dd>
               </div>
@@ -1313,7 +1328,7 @@ export function TeacherSessionsBookingSection({
                   <span className="text-[#64748B]">
                     {isAr ? 'السعر المحدد' : 'Session Price'}
                   </span>
-                  <span className="font-mono-num font-bold text-sm text-[#0F766E]">
+                  <span className="font-mono-num font-bold text-base text-[#0F766E]">
                     {Number(requestModalSession.price) <= 0
                       ? isAr
                         ? 'مجانية'
@@ -1325,7 +1340,7 @@ export function TeacherSessionsBookingSection({
                   </span>
                 </div>
                 {Number(requestModalSession.price || 0) > 0 && (
-                  <div className="text-[11px] text-[#64748B] flex flex-wrap items-center justify-between gap-1">
+                  <div className="text-sm text-[#64748B] flex flex-wrap items-center justify-between gap-1">
                     <span>{VIRTUAL_WALLET_SHORT_DISCLAIMER_AR}</span>
                     {user?.wallet && (
                       <span className="font-mono-num font-bold text-[#102A43]">
@@ -1338,9 +1353,9 @@ export function TeacherSessionsBookingSection({
               </div>
             </dl>
 
-            <form onSubmit={handleRequestSubmit} className="space-y-3">
+            <form onSubmit={handleRequestSubmit} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                <label className="block text-[15px] font-semibold text-[#172B4D] mb-1.5">
                   {isAr ? 'رسالة اختيارية للمعلّم' : 'Optional note for teacher'}
                 </label>
                 <textarea
@@ -1352,7 +1367,7 @@ export function TeacherSessionsBookingSection({
                       ? 'اذكر هدفك من الجلسة أو الدروس التي تود التركيز عليها...'
                       : 'Share your goals or topics to cover...'
                   }
-                  className="jusoor-textarea w-full px-3 py-2 text-sm"
+                  className="jusoor-textarea w-full px-3.5 py-2.5 text-[15px]"
                 />
               </div>
 
@@ -1360,20 +1375,24 @@ export function TeacherSessionsBookingSection({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="btn-jusoor-primary flex-1 py-2.5 text-sm cursor-pointer"
+                  className="btn-jusoor-primary flex-1 py-2.5 text-[15px] cursor-pointer"
                 >
                   {submitting
                     ? isAr
                       ? 'جاري الإرسال...'
                       : 'Sending...'
+                    : Number(requestModalSession.price || 0) > 0
+                    ? isAr
+                      ? 'الانتقال للدفع وإرسال الطلب'
+                      : 'Proceed to Payment'
                     : isAr
-                    ? 'تأكيد وإرسال الطلب'
-                    : 'Submit Request'}
+                    ? 'تأكيد وإرسال الطلب المجاني'
+                    : 'Submit Free Request'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setRequestModalSession(null)}
-                  className="btn-jusoor-outline px-4 py-2.5 text-sm cursor-pointer"
+                  className="btn-jusoor-outline px-4 py-2.5 text-[15px] cursor-pointer"
                 >
                   {isAr ? 'إلغاء' : 'Cancel'}
                 </button>

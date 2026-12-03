@@ -15,6 +15,10 @@ import {
   openDispute,
 } from '../services/walletService.ts';
 import {
+  CheckoutPreviewError,
+  getCheckoutPreview,
+} from '../services/checkoutService.ts';
+import {
   VIRTUAL_WALLET_BADGE_AR,
   VIRTUAL_WALLET_CURRENCY,
   VIRTUAL_WALLET_DISCLAIMER_AR,
@@ -191,6 +195,72 @@ router.post('/disputes', requireAuth, async (req: AuthRequest, res) => {
     }
     console.error('Open dispute error:', error);
     res.status(500).json({ error: 'تعذر فتح النزاع المالي.' });
+  }
+});
+
+router.get('/checkout/preview', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const type = typeof req.query.type === 'string' ? req.query.type : '';
+    const positiveInt = z.coerce.number().int().positive();
+
+    let preview;
+    if (type === 'COURSE_ENROLLMENT') {
+      const courseId = positiveInt.safeParse(req.query.courseId);
+      if (!courseId.success) {
+        return res.status(400).json({ error: 'معرّف الدورة غير صالح.' });
+      }
+      preview = await getCheckoutPreview(req.authUser!.id, {
+        type: 'COURSE_ENROLLMENT',
+        courseId: courseId.data,
+      });
+    } else if (type === 'TASK_OFFER') {
+      const taskId = positiveInt.safeParse(req.query.taskId);
+      const offerId = positiveInt.safeParse(req.query.offerId);
+      if (!taskId.success || !offerId.success) {
+        return res.status(400).json({ error: 'معرّف المهمة أو العرض غير صالح.' });
+      }
+      preview = await getCheckoutPreview(req.authUser!.id, {
+        type: 'TASK_OFFER',
+        taskId: taskId.data,
+        offerId: offerId.data,
+      });
+    } else if (type === 'BOOKING') {
+      const availabilityId = positiveInt.safeParse(req.query.availabilityId);
+      if (!availabilityId.success) {
+        return res.status(400).json({ error: 'معرّف الموعد غير صالح.' });
+      }
+      preview = await getCheckoutPreview(req.authUser!.id, {
+        type: 'BOOKING',
+        availabilityId: availabilityId.data,
+      });
+    } else if (type === 'SESSION_ENROLLMENT') {
+      const sessionId = positiveInt.safeParse(req.query.sessionId);
+      if (!sessionId.success) {
+        return res.status(400).json({ error: 'معرّف الحصة التعليمية غير صالح.' });
+      }
+      preview = await getCheckoutPreview(req.authUser!.id, {
+        type: 'SESSION_ENROLLMENT',
+        sessionId: sessionId.data,
+      });
+    } else {
+      return res.status(400).json({ error: 'نوع عملية الدفع غير مدعوم.' });
+    }
+
+    res.json({
+      preview,
+      disclaimer: VIRTUAL_WALLET_DISCLAIMER_AR,
+      shortDisclaimer: VIRTUAL_WALLET_SHORT_DISCLAIMER_AR,
+      virtualBadge: VIRTUAL_WALLET_BADGE_AR,
+    });
+  } catch (error) {
+    if (error instanceof CheckoutPreviewError) {
+      return res.status(error.status).json({
+        error: error.message,
+        code: error.code,
+      });
+    }
+    console.error('Checkout preview error:', error);
+    res.status(500).json({ error: 'تعذر تحميل ملخص الطلب للمحاسبة.' });
   }
 });
 

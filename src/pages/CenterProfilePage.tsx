@@ -12,6 +12,11 @@ import {
 import { SafeImage } from '../components/SafeImage';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton';
 import { EmptyState } from '../components/ui/EmptyState';
+import {
+  RevealSection,
+  StaggerGrid,
+  StaggerItem,
+} from '../components/ui/MotionPrimitives';
 
 export function CenterProfilePage() {
   const { id } = useParams();
@@ -69,7 +74,7 @@ export function CenterProfilePage() {
           title={error || 'المركز التعليمي غير موجود'}
           description="تأكد من صحة الرابط أو تصفح المراكز التعليمية المعتمدة على منصة جسور."
           action={
-            <Link to="/centers" className="btn-jusoor-primary px-4 py-2 text-xs">
+            <Link to="/centers" className="btn-jusoor-primary px-4 py-2.5 text-[15px]">
               العودة إلى قائمة المراكز
             </Link>
           }
@@ -92,7 +97,7 @@ export function CenterProfilePage() {
         {/* Breadcrumb */}
         <nav
           aria-label="مسار التنقل"
-          className="text-xs text-[#64748B] flex flex-wrap items-center gap-2"
+          className="text-sm text-[#64748B] flex flex-wrap items-center gap-2"
         >
           <Link to="/" className="hover:text-[#102A43]">
             الرئيسية
@@ -132,17 +137,17 @@ export function CenterProfilePage() {
                 )}
                 <div className="min-w-0 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#102A43] m-0">
+                    <h1 className="jusoor-page-title m-0">
                       {center.name}
                     </h1>
                     {isVerified ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-[#E8F8F5] text-[#0F766E] border border-[#B2EAE0] text-xs font-bold">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-[#E8F8F5] text-[#0F766E] border border-[#B2EAE0] text-sm font-bold">
                         <i className="bi bi-patch-check-fill" aria-hidden="true" />
                         <span>مركز موثوق</span>
                       </span>
                     ) : (
                       <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md border text-xs font-bold ${
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md border text-sm font-bold ${
                           center.verificationStatus === 'REJECTED'
                             ? 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]'
                             : 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
@@ -154,7 +159,7 @@ export function CenterProfilePage() {
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm text-[#64748B]">
+                  <div className="flex flex-wrap items-center gap-3 text-sm sm:text-[15px] text-[#64748B]">
                     {(center.fullAddress || center.city) &&
                       (center.googleMapsUrl ? (
                         <a
@@ -214,7 +219,7 @@ export function CenterProfilePage() {
                     href={center.googleMapsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="btn-jusoor-outline px-3.5 py-2 text-xs font-bold inline-flex items-center gap-1.5"
+                    className="btn-jusoor-outline px-3.5 py-2 text-[15px] font-bold inline-flex items-center gap-1.5"
                   >
                     <i className="bi bi-geo-alt-fill text-[#0F766E]" aria-hidden="true" />
                     <span>عرض الموقع على الخريطة</span>
@@ -225,7 +230,7 @@ export function CenterProfilePage() {
                     href={center.website}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="btn-jusoor-outline px-3.5 py-2 text-xs font-bold inline-flex items-center gap-1.5"
+                    className="btn-jusoor-outline px-3.5 py-2 text-[15px] font-bold inline-flex items-center gap-1.5"
                   >
                     <i className="bi bi-globe text-[#247BA0]" aria-hidden="true" />
                     <span>الموقع الإلكتروني</span>
@@ -234,7 +239,7 @@ export function CenterProfilePage() {
                 {center.canManage && (
                   <Link
                     to={`/centers/${center.id}/dashboard`}
-                    className="btn-jusoor-primary px-3.5 py-2 text-xs font-bold inline-flex items-center gap-1.5"
+                    className="btn-jusoor-primary px-3.5 py-2 text-[15px] font-bold inline-flex items-center gap-1.5"
                   >
                     <i className="bi bi-building-gear" aria-hidden="true" />
                     <span>لوحة إدارة المركز</span>
@@ -243,41 +248,41 @@ export function CenterProfilePage() {
               </div>
             </div>
 
-            <p className="text-sm sm:text-base text-[#172B4D] leading-relaxed m-0 line-clamp-3">
+            <p className="text-[15px] sm:text-base text-[#172B4D] leading-relaxed m-0 line-clamp-3">
               {center.description}
             </p>
 
             <div className="row g-2.5 pt-2">
               <div className="col-6 col-sm-3">
-                <div className="jusoor-subcard p-3 text-center">
-                  <div className="font-mono-num text-xl font-extrabold text-[#102A43]">
+                <div className="jusoor-subcard p-3.5 text-center">
+                  <div className="font-mono-num text-2xl font-extrabold text-[#102A43]">
                     {center.stats.teachersCount}
                   </div>
-                  <div className="text-xs text-[#64748B]">مدرسو المركز</div>
+                  <div className="text-sm text-[#64748B]">مدرسو المركز</div>
                 </div>
               </div>
               <div className="col-6 col-sm-3">
-                <div className="jusoor-subcard p-3 text-center">
-                  <div className="font-mono-num text-xl font-extrabold text-[#0F766E]">
+                <div className="jusoor-subcard p-3.5 text-center">
+                  <div className="font-mono-num text-2xl font-extrabold text-[#0F766E]">
                     {center.stats.coursesCount}
                   </div>
-                  <div className="text-xs text-[#64748B]">الدورات المتاحة</div>
+                  <div className="text-sm text-[#64748B]">الدورات المتاحة</div>
                 </div>
               </div>
               <div className="col-6 col-sm-3">
-                <div className="jusoor-subcard p-3 text-center">
-                  <div className="font-mono-num text-xl font-extrabold text-[#247BA0]">
+                <div className="jusoor-subcard p-3.5 text-center">
+                  <div className="font-mono-num text-2xl font-extrabold text-[#247BA0]">
                     {center.stats.branchesCount}
                   </div>
-                  <div className="text-xs text-[#64748B]">الفروع النشطة</div>
+                  <div className="text-sm text-[#64748B]">الفروع النشطة</div>
                 </div>
               </div>
               <div className="col-6 col-sm-3">
-                <div className="jusoor-subcard p-3 text-center">
-                  <div className="font-mono-num text-xl font-extrabold text-[#102A43]">
+                <div className="jusoor-subcard p-3.5 text-center">
+                  <div className="font-mono-num text-2xl font-extrabold text-[#102A43]">
                     {center.stats.totalEnrollments}
                   </div>
-                  <div className="text-xs text-[#64748B]">إجمالي التسجيلات</div>
+                  <div className="text-sm text-[#64748B]">إجمالي التسجيلات</div>
                 </div>
               </div>
             </div>
@@ -288,23 +293,23 @@ export function CenterProfilePage() {
         <section className="row g-4">
           <div className="col-12 col-lg-7">
             <div className="jusoor-card p-4 sm:p-6 space-y-4 h-full">
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#EDF2F7]">
-                <h2 className="font-display text-lg font-bold text-[#102A43] m-0 flex items-center gap-2">
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#EDF2F7]">
+                <h2 className="jusoor-card-title m-0 flex items-center gap-2">
                   <i className="bi bi-info-circle text-[#0F766E]" aria-hidden="true" />
                   <span>معلومات المركز والموقع</span>
                 </h2>
-                <span className="text-xs font-bold text-[#64748B]">
+                <span className="text-sm font-bold text-[#64748B]">
                   {verificationLabel}
                 </span>
               </div>
 
-              <p className="text-sm text-[#172B4D] leading-relaxed whitespace-pre-line m-0">
+              <p className="text-[15px] sm:text-base text-[#172B4D] leading-relaxed whitespace-pre-line m-0">
                 {center.description}
               </p>
 
-              <div className="jusoor-subcard p-4 space-y-2.5">
+              <div className="jusoor-subcard p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-xs font-bold text-[#102A43] flex items-center gap-1.5">
+                  <div className="text-sm font-bold text-[#102A43] flex items-center gap-1.5">
                     <i className="bi bi-pin-map-fill text-[#247BA0]" aria-hidden="true" />
                     <span>العنوان التفصيلي</span>
                   </div>
@@ -313,7 +318,7 @@ export function CenterProfilePage() {
                       href={center.googleMapsUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-xs font-bold text-[#0F766E] hover:underline inline-flex items-center gap-1"
+                      className="text-sm font-bold text-[#0F766E] hover:underline inline-flex items-center gap-1"
                     >
                       <span>عرض الموقع على الخريطة</span>
                       <i className="bi bi-box-arrow-up-left" aria-hidden="true" />
@@ -321,7 +326,7 @@ export function CenterProfilePage() {
                   )}
                 </div>
 
-                <div className="row g-2 text-xs text-[#172B4D]">
+                <div className="row g-2 text-sm text-[#172B4D]">
                   {center.governorate && (
                     <div className="col-6 col-sm-4">
                       <span className="text-[#64748B]">المحافظة: </span>
@@ -359,18 +364,18 @@ export function CenterProfilePage() {
 
               {branches.length > 0 && (
                 <div className="space-y-2.5 pt-1">
-                  <h3 className="text-xs font-bold text-[#102A43] m-0 flex items-center gap-1.5">
+                  <h3 className="text-[15px] font-bold text-[#102A43] m-0 flex items-center gap-1.5">
                     <i className="bi bi-buildings text-[#247BA0]" aria-hidden="true" />
                     <span>فروع المركز النشطة ({branches.length})</span>
                   </h3>
                   <div className="row g-2.5">
                     {branches.map((b) => (
                       <div key={b.id} className="col-12 col-sm-6">
-                        <div className="jusoor-subcard p-3 space-y-1 text-xs h-full">
+                        <div className="jusoor-subcard p-3.5 space-y-1.5 text-sm h-full">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-bold text-[#102A43]">{b.name}</span>
+                            <span className="font-bold text-[15px] text-[#102A43]">{b.name}</span>
                             {b.isMain && (
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#E8F8F5] text-[#0F766E]">
+                              <span className="text-sm font-bold px-2.5 py-0.5 rounded bg-[#E8F8F5] text-[#0F766E]">
                                 الرئيسي
                               </span>
                             )}
@@ -394,18 +399,18 @@ export function CenterProfilePage() {
 
           <div className="col-12 col-lg-5">
             <div className="jusoor-card p-4 sm:p-6 space-y-4 h-full">
-              <div className="pb-2 border-b border-[#EDF2F7]">
-                <h2 className="font-display text-lg font-bold text-[#102A43] m-0 flex items-center gap-2">
+              <div className="pb-2.5 border-b border-[#EDF2F7]">
+                <h2 className="jusoor-card-title m-0 flex items-center gap-2">
                   <i className="bi bi-clock text-[#247BA0]" aria-hidden="true" />
                   <span>ساعات العمل الأسبوعية</span>
                 </h2>
               </div>
 
-              <div className="divide-y divide-[#EDF2F7] text-xs">
+              <div className="divide-y divide-[#EDF2F7] text-sm">
                 {center.workingHoursJson.map((wh) => (
                   <div
                     key={wh.dayOfWeek}
-                    className="py-2 flex items-center justify-between gap-2"
+                    className="py-2.5 flex items-center justify-between gap-2"
                   >
                     <span className="font-bold text-[#102A43]">
                       {WEEKDAY_LABELS_AR[wh.dayOfWeek] || wh.dayOfWeek}
@@ -425,8 +430,8 @@ export function CenterProfilePage() {
               </div>
 
               {(center.phone || center.secondaryPhone || center.website) && (
-                <div className="jusoor-subcard p-3.5 space-y-1.5 text-xs">
-                  <div className="font-bold text-[#102A43]">التواصل المباشر</div>
+                <div className="jusoor-subcard p-4 space-y-2 text-sm">
+                  <div className="font-bold text-[15px] text-[#102A43]">التواصل المباشر</div>
                   {center.phone && (
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[#64748B]">الهاتف الأساسي</span>
@@ -475,10 +480,10 @@ export function CenterProfilePage() {
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="font-display text-xl sm:text-2xl font-bold text-[#102A43] m-0">
+              <h2 className="jusoor-section-title m-0">
                 مدرسو المركز ({teachers.length})
               </h2>
-              <p className="text-xs sm:text-sm text-[#64748B] m-0 mt-1">
+              <p className="text-sm sm:text-[15px] text-[#64748B] m-0 mt-1">
                 نخبة المعلّمين النشطين المعتمدين داخل {center.name}. اضغط على أي معلّم لعرض ملفه الكامل وجدول حصصه.
               </p>
             </div>
@@ -486,7 +491,7 @@ export function CenterProfilePage() {
               <button
                 type="button"
                 onClick={() => setShowAllTeachers((prev) => !prev)}
-                className="btn-jusoor-outline px-4 py-2 text-xs font-bold cursor-pointer"
+                className="btn-jusoor-outline px-4 py-2 text-[15px] font-bold cursor-pointer"
               >
                 {showAllTeachers
                   ? 'عرض عدد أقل'
@@ -502,7 +507,8 @@ export function CenterProfilePage() {
               description="سيظهر هنا المعلّمون النشطون فور إضافتهم وتفعيلهم ضمن فريق المركز."
             />
           ) : (
-            <div className="row g-3 g-md-4">
+            <RevealSection>
+            <StaggerGrid className="row g-3 g-md-4">
               {visibleTeachers.map((teacher) => {
                 const initials = teacher.fullName
                   .split(/\s+/)
@@ -510,7 +516,7 @@ export function CenterProfilePage() {
                   .map((w) => w[0] || '')
                   .join('');
                 return (
-                  <div key={teacher.memberId} className="col-12 col-md-6 col-lg-4">
+                  <StaggerItem key={teacher.memberId} className="col-12 col-md-6 col-lg-4">
                     <Link
                       to={`/instructors/${teacher.userId}`}
                       className="jusoor-card jusoor-card-interactive p-4 sm:p-5 h-full flex flex-col justify-between gap-3.5 text-decoration-none"
@@ -526,28 +532,28 @@ export function CenterProfilePage() {
                                 className="w-full h-full object-cover"
                               />
                             ) : (
-                              <span className="font-display font-bold text-base text-[#102A43]">
+                              <span className="font-display font-bold text-lg text-[#102A43]">
                                 {initials || 'م'}
                               </span>
                             )}
                           </div>
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5">
-                              <h3 className="font-display text-base font-bold text-[#102A43] truncate m-0">
+                              <h3 className="jusoor-card-title truncate m-0">
                                 {teacher.fullName}
                               </h3>
                               {teacher.verificationStatus === 'VERIFIED' && (
                                 <i
-                                  className="bi bi-patch-check-fill text-[#20B8A6] text-xs shrink-0"
+                                  className="bi bi-patch-check-fill text-[#20B8A6] text-sm shrink-0"
                                   aria-label="حساب موثّق"
                                 />
                               )}
                             </div>
-                            <div className="text-xs font-semibold text-[#0F766E] truncate mt-0.5">
+                            <div className="text-sm font-semibold text-[#0F766E] truncate mt-0.5">
                               {teacher.jobTitle}
                             </div>
                             {teacher.ratingAvg > 0 && (
-                              <div className="text-[11px] text-[#B45309] font-semibold mt-1 inline-flex items-center gap-1">
+                              <div className="text-sm text-[#B45309] font-semibold mt-1 inline-flex items-center gap-1">
                                 <i className="bi bi-star-fill text-[#F59E0B]" aria-hidden="true" />
                                 <span className="font-mono-num">
                                   {teacher.ratingAvg.toFixed(1)}
@@ -561,7 +567,7 @@ export function CenterProfilePage() {
                         </div>
 
                         {teacher.bio && (
-                          <p className="text-xs text-[#64748B] line-clamp-2 m-0 leading-relaxed">
+                          <p className="text-[15px] text-[#64748B] line-clamp-2 m-0 leading-relaxed">
                             {teacher.bio}
                           </p>
                         )}
@@ -569,13 +575,13 @@ export function CenterProfilePage() {
                         {(teacher.stages.length > 0 ||
                           teacher.grades.length > 0 ||
                           teacher.subjects.length > 0) && (
-                          <div className="space-y-1.5 text-[11px]">
+                          <div className="space-y-1.5 text-sm">
                             {teacher.subjects.length > 0 && (
                               <div className="flex flex-wrap gap-1.5">
                                 {teacher.subjects.slice(0, 3).map((subj) => (
                                   <span
                                     key={subj.id}
-                                    className="px-2 py-0.5 rounded bg-[#E8F8F5] text-[#0F766E] font-semibold"
+                                    className="px-2.5 py-0.5 rounded bg-[#E8F8F5] text-[#0F766E] font-semibold"
                                   >
                                     {subj.nameAr}
                                   </span>
@@ -603,7 +609,7 @@ export function CenterProfilePage() {
                         )}
                       </div>
 
-                      <div className="pt-3 border-t border-[#EDF2F7] flex items-center justify-between text-xs">
+                      <div className="pt-3 border-t border-[#EDF2F7] flex items-center justify-between text-sm">
                         <span className="text-[#64748B] font-mono-num">
                           {teacher.centerCoursesCount} دورات بالمركز
                         </span>
@@ -613,10 +619,11 @@ export function CenterProfilePage() {
                         </span>
                       </div>
                     </Link>
-                  </div>
+                  </StaggerItem>
                 );
               })}
-            </div>
+            </StaggerGrid>
+            </RevealSection>
           )}
         </section>
 
@@ -624,10 +631,10 @@ export function CenterProfilePage() {
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="font-display text-xl sm:text-2xl font-bold text-[#102A43] m-0">
+              <h2 className="jusoor-section-title m-0">
                 الدورات المتاحة ({courses.length})
               </h2>
-              <p className="text-xs sm:text-sm text-[#64748B] m-0 mt-1">
+              <p className="text-sm sm:text-[15px] text-[#64748B] m-0 mt-1">
                 الدورات المنشورة والمتاحة للتسجيل في {center.name}.
               </p>
             </div>
@@ -635,7 +642,7 @@ export function CenterProfilePage() {
               <button
                 type="button"
                 onClick={() => setShowAllCourses((prev) => !prev)}
-                className="btn-jusoor-outline px-4 py-2 text-xs font-bold cursor-pointer"
+                className="btn-jusoor-outline px-4 py-2 text-[15px] font-bold cursor-pointer"
               >
                 {showAllCourses
                   ? 'عرض عدد أقل'
@@ -651,7 +658,8 @@ export function CenterProfilePage() {
               description="لم ينشر هذا المركز دورات متاحة للتسجيل بعد."
             />
           ) : (
-            <div className="row g-3 g-md-4">
+            <RevealSection>
+            <StaggerGrid className="row g-3 g-md-4">
               {visibleCourses.map((course) => {
                 const isSeatsFull =
                   Boolean(course.maxStudents) &&
@@ -666,8 +674,8 @@ export function CenterProfilePage() {
                     : 'bg-[#E8F8F5] text-[#0F766E] border-[#B2EAE0]';
 
                 return (
-                  <div key={course.id} className="col-12 col-md-6 col-lg-4">
-                    <article className="jusoor-card jusoor-card-interactive overflow-hidden flex flex-col h-full">
+                  <StaggerItem key={course.id} className="col-12 col-md-6 col-lg-4">
+                    <article className="jusoor-card jusoor-card-interactive group overflow-hidden flex flex-col h-full">
                       <Link
                         to={`/courses/${course.id}`}
                         className="block aspect-[16/10] bg-[#EEF4FA] overflow-hidden relative"
@@ -676,10 +684,10 @@ export function CenterProfilePage() {
                           src={course.thumbnailUrl}
                           alt={course.title}
                           fallbackTitle={course.title}
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-cover jusoor-media-zoom"
                         />
                         <span
-                          className={`absolute top-2.5 start-2.5 px-2 py-0.5 rounded-md border text-[11px] font-bold ${availabilityTone}`}
+                          className={`absolute top-2.5 start-2.5 px-2.5 py-1 rounded-md border text-sm font-bold ${availabilityTone}`}
                         >
                           {availabilityText}
                         </span>
@@ -687,7 +695,7 @@ export function CenterProfilePage() {
 
                       <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-3.5">
                         <div className="space-y-2">
-                          <div className="text-[11px] text-[#64748B] flex flex-wrap items-center gap-1.5">
+                          <div className="text-sm text-[#64748B] flex flex-wrap items-center gap-1.5">
                             <span>{course.subjectNameAr || course.fieldNameAr}</span>
                             {course.stageNameAr && (
                               <>
@@ -711,7 +719,7 @@ export function CenterProfilePage() {
                             )}
                           </div>
 
-                          <h3 className="font-display text-base font-bold text-[#102A43] leading-snug m-0">
+                          <h3 className="jusoor-card-title leading-snug m-0">
                             <Link
                               to={`/courses/${course.id}`}
                               className="text-[#102A43] hover:text-[#247BA0] transition-colors"
@@ -720,18 +728,18 @@ export function CenterProfilePage() {
                             </Link>
                           </h3>
 
-                          <p className="text-xs text-[#64748B] line-clamp-2 m-0 leading-relaxed">
+                          <p className="text-[15px] text-[#64748B] line-clamp-2 m-0 leading-relaxed">
                             {course.subtitle}
                           </p>
                         </div>
 
                         <div className="space-y-2.5 pt-3 border-t border-[#EDF2F7]">
-                          <div className="flex items-center justify-between gap-2 text-xs">
+                          <div className="flex items-center justify-between gap-2 text-sm">
                             <Link
                               to={`/instructors/${course.instructorId}`}
                               className="inline-flex items-center gap-2 font-semibold text-[#0F766E] hover:underline min-w-0"
                             >
-                              <span className="w-6 h-6 rounded-full overflow-hidden border border-[#DCE5F0] bg-[#EEF4FA] shrink-0 flex items-center justify-center text-[10px] font-bold text-[#102A43]">
+                              <span className="w-7 h-7 rounded-full overflow-hidden border border-[#DCE5F0] bg-[#EEF4FA] shrink-0 flex items-center justify-center text-sm font-bold text-[#102A43]">
                                 {course.instructorAvatarUrl ? (
                                   <SafeImage
                                     src={course.instructorAvatarUrl}
@@ -746,14 +754,14 @@ export function CenterProfilePage() {
                               <span className="truncate">{course.instructorName}</span>
                             </Link>
 
-                            <span className="font-mono-num font-extrabold text-[#102A43] shrink-0">
+                            <span className="font-mono-num font-extrabold text-[15px] text-[#102A43] shrink-0">
                               {Number(course.price) <= 0
                                 ? 'مجانية'
                                 : formatVirtualCredits(course.price, 'ar')}
                             </span>
                           </div>
 
-                          <div className="flex items-center justify-between gap-2 text-[11px] text-[#64748B]">
+                          <div className="flex items-center justify-between gap-2 text-sm text-[#64748B]">
                             <span className="tabular-nums">
                               {LEVEL_LABELS_AR[course.level] || course.level} ·{' '}
                               {course.enrollmentsCount}
@@ -774,10 +782,11 @@ export function CenterProfilePage() {
                         </div>
                       </div>
                     </article>
-                  </div>
+                  </StaggerItem>
                 );
               })}
-            </div>
+            </StaggerGrid>
+            </RevealSection>
           )}
         </section>
       </div>

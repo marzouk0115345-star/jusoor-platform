@@ -2,11 +2,13 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch, getCenterVerificationLabelAr } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { SafeImage } from '../components/SafeImage';
 import { PageHeader } from '../components/ui/PageHeader';
 import { StateBanner } from '../components/ui/StateBanner';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton';
+import { MotionModal, RevealSection } from '../components/ui/MotionPrimitives';
 
 interface CenterMemberItem {
   id: number;
@@ -63,6 +65,7 @@ const CENTER_ROLE_LABELS_AR: Record<string, string> = {
 
 export function CentersPage() {
   const { user } = useAuth();
+  const { showToast } = useToast();
   const [centers, setCenters] = useState<CenterItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
@@ -119,9 +122,12 @@ export function CentersPage() {
       setCity('');
       setCountry('');
       setFeedback('تم إنشاء المركز التعليمي بنجاح.');
+      showToast('success', 'تم إنشاء المركز التعليمي بنجاح.');
       await loadCenters();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر إنشاء المركز');
+      const msg = err instanceof Error ? err.message : 'تعذر إنشاء المركز';
+      setError(msg);
+      showToast('error', msg);
     }
   };
 
@@ -152,10 +158,14 @@ export function CentersPage() {
       setStaffEmail('');
       setStaffJobTitle('');
       setActiveCenterId(null);
-      setFeedback('تمت إضافة العضو وتحديد مسماه الوظيفي وصلاحياته في المركز.');
+      const msg = 'تمت إضافة العضو وتحديد مسماه الوظيفي وصلاحياته في المركز.';
+      setFeedback(msg);
+      showToast('success', msg);
       await loadCenters();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر إضافة العضو');
+      const msg = err instanceof Error ? err.message : 'تعذر إضافة العضو';
+      setError(msg);
+      showToast('error', msg);
     }
   };
 
@@ -183,10 +193,14 @@ export function CentersPage() {
         }
       );
       setEditingMember(null);
-      setFeedback('تم تحديث المسمى الوظيفي ودور العضو بنجاح.');
+      const msg = 'تم تحديث المسمى الوظيفي ودور العضو بنجاح.';
+      setFeedback(msg);
+      showToast('success', msg);
       await loadCenters();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر تحديث بيانات العضو');
+      const msg = err instanceof Error ? err.message : 'تعذر تحديث بيانات العضو';
+      setError(msg);
+      showToast('error', msg);
     }
   };
 
@@ -201,7 +215,7 @@ export function CentersPage() {
             <button
               type="button"
               onClick={() => setShowCreate(true)}
-              className="btn-jusoor-primary px-4 py-2.5 text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer"
+              className="btn-jusoor-primary px-4 py-2.5 text-[15px] inline-flex items-center gap-2 cursor-pointer"
             >
               <i className="bi bi-plus-lg" aria-hidden="true" />
               <span>تسجيل مركز تعليمي</span>
@@ -244,40 +258,41 @@ export function CentersPage() {
                     (center.ownerUserId === user.id || user.roles.includes('ADMIN'))
                 );
               return (
-                <div key={center.id} className="jusoor-card overflow-hidden">
+                <RevealSection key={center.id}>
+                <div className="jusoor-card overflow-hidden">
                   <div className="row g-0">
                     <div className="col-12 col-lg-4">
                       <Link
                         to={`/centers/${center.id}`}
-                        className="block aspect-[16/9] lg:aspect-auto h-full bg-[#EEF4FA] overflow-hidden"
+                        className="block aspect-[16/9] lg:aspect-auto h-full bg-[#EEF4FA] overflow-hidden group"
                       >
                         <SafeImage
                           src={center.bannerUrl}
                           alt={center.name}
                           fallbackTitle={center.name}
-                          className="w-full h-full object-cover hover:scale-[1.02] transition-transform duration-300"
+                          className="w-full h-full object-cover jusoor-media-zoom"
                         />
                       </Link>
                     </div>
 
                     <div className="col-12 col-lg-8 p-4 sm:p-6 space-y-4">
                       <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="space-y-1">
-                          <div className="text-xs text-[#64748B] flex flex-wrap items-center gap-2">
-                            <span className="inline-flex items-center gap-1">
+                        <div className="space-y-1.5">
+                          <div className="text-sm text-[#64748B] flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1.5">
                               <i className="bi bi-geo-alt text-[#247BA0]" aria-hidden="true" />
                               <span>
                                 {center.fullAddress || `${center.city} · ${center.country}`}
                               </span>
                             </span>
                             {center.verificationStatus === 'VERIFIED' ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#E8F8F5] text-[#0F766E] border border-[#B2EAE0] font-bold text-[11px]">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-[#E8F8F5] text-[#0F766E] border border-[#B2EAE0] font-bold text-sm">
                                 <i className="bi bi-patch-check-fill" aria-hidden="true" />
                                 <span>مركز موثوق</span>
                               </span>
                             ) : (
                               <span
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-semibold text-[11px] ${
+                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md border font-semibold text-sm ${
                                   center.verificationStatus === 'REJECTED'
                                     ? 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]'
                                     : 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
@@ -288,7 +303,7 @@ export function CentersPage() {
                               </span>
                             )}
                           </div>
-                          <h2 className="font-display text-xl font-bold text-[#102A43] mt-1 mb-0">
+                          <h2 className="jusoor-card-title text-xl font-bold text-[#102A43] mt-1 mb-0">
                             <Link
                               to={`/centers/${center.id}`}
                               className="text-[#102A43] hover:text-[#247BA0] transition-colors"
@@ -297,13 +312,13 @@ export function CentersPage() {
                             </Link>
                           </h2>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2.5 text-xs text-[#64748B] tabular-nums">
+                        <div className="flex flex-wrap items-center gap-2.5 text-sm text-[#64748B] tabular-nums">
                           <span>{center.stats.coursesCount} دورات</span>
                           <span>{center.stats.membersCount} أعضاء</span>
                           <span>{center.stats.totalEnrollments} متعلّمين</span>
                           <Link
                             to={`/centers/${center.id}`}
-                            className="btn-jusoor-outline px-3 py-1.5 text-xs inline-flex items-center gap-1.5"
+                            className="btn-jusoor-outline px-3.5 py-2 text-[15px] inline-flex items-center gap-1.5"
                           >
                             <i className="bi bi-building" aria-hidden="true" />
                             <span>عرض ملف المركز</span>
@@ -313,7 +328,7 @@ export function CentersPage() {
                               href={center.googleMapsUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="btn-jusoor-outline px-2.5 py-1.5 text-xs inline-flex items-center gap-1"
+                              className="btn-jusoor-outline px-3 py-2 text-[15px] inline-flex items-center gap-1"
                               title="عرض الموقع على خرائط جوجل"
                             >
                               <i className="bi bi-map text-[#0F766E]" aria-hidden="true" />
@@ -323,7 +338,7 @@ export function CentersPage() {
                           {canManage && (
                             <Link
                               to={`/centers/${center.id}/dashboard`}
-                              className="btn-jusoor-primary px-3 py-1.5 text-xs inline-flex items-center gap-1.5"
+                              className="btn-jusoor-primary px-3.5 py-2 text-[15px] inline-flex items-center gap-1.5"
                             >
                               <i className="bi bi-building-gear" aria-hidden="true" />
                               <span>لوحة إدارة المركز</span>
@@ -332,17 +347,17 @@ export function CentersPage() {
                         </div>
                       </div>
 
-                      <p className="text-sm text-[#172B4D] leading-relaxed m-0">
+                      <p className="text-[15px] sm:text-base text-[#172B4D] leading-relaxed m-0">
                         {center.description}
                       </p>
 
                       <div className="row g-4 pt-3 border-t border-[#EDF2F7]">
                         <div className="col-12 col-md-6">
-                          <div className="text-xs font-bold text-[#102A43] flex items-center gap-1.5 mb-2">
+                          <div className="text-sm font-bold text-[#102A43] flex items-center gap-1.5 mb-2.5">
                             <i className="bi bi-people text-[#0F766E]" aria-hidden="true" />
                             <span>فريق المركز والمدرّبون</span>
                           </div>
-                          <div className="space-y-2 text-xs text-[#64748B]">
+                          <div className="space-y-2.5 text-sm text-[#64748B]">
                             {center.members.map((m) => {
                               const isEditingThis =
                                 editingMember?.centerId === center.id &&
@@ -350,30 +365,30 @@ export function CentersPage() {
                               return (
                                 <div
                                   key={m.id}
-                                  className="jusoor-subcard p-2.5 space-y-2"
+                                  className="jusoor-subcard p-3 space-y-2"
                                 >
                                   <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
                                       {m.hasInstructorProfile ? (
                                         <Link
                                           to={`/instructors/${m.userId}`}
-                                          className="font-bold text-[#0F766E] hover:underline block truncate"
+                                          className="font-bold text-[15px] text-[#0F766E] hover:underline block truncate"
                                         >
                                           {m.fullName}
                                         </Link>
                                       ) : (
-                                        <div className="font-bold text-[#102A43] truncate">
+                                        <div className="font-bold text-[15px] text-[#102A43] truncate">
                                           {m.fullName}
                                         </div>
                                       )}
-                                      <div className="text-[#172B4D] mt-0.5" dir="auto">
+                                      <div className="text-sm text-[#172B4D] mt-0.5" dir="auto">
                                         {m.jobTitle?.trim() ||
                                           CENTER_ROLE_LABELS_AR[m.memberRole] ||
                                           m.memberRole}
                                       </div>
                                     </div>
                                     <div className="flex items-center gap-2 shrink-0">
-                                      <span className="text-[11px] text-[#64748B]">
+                                      <span className="text-sm text-[#64748B]">
                                         {CENTER_ROLE_LABELS_AR[m.memberRole] ||
                                           m.memberRole}
                                       </span>
@@ -389,7 +404,7 @@ export function CentersPage() {
                                               jobTitle: m.jobTitle || '',
                                             })
                                           }
-                                          className="text-[11px] font-semibold text-[#247BA0] hover:underline cursor-pointer"
+                                          className="text-sm font-semibold text-[#247BA0] hover:underline cursor-pointer"
                                         >
                                           تعديل المسمى
                                         </button>
@@ -400,12 +415,12 @@ export function CentersPage() {
                                   {isEditingThis && editingMember && (
                                     <form
                                       onSubmit={handleUpdateMember}
-                                      className="pt-2 border-t border-[#DCE5F0] space-y-2"
+                                      className="pt-2.5 border-t border-[#DCE5F0] space-y-2.5"
                                     >
                                       <div>
                                         <label
                                           htmlFor={`edit-job-title-${m.id}`}
-                                          className="block text-[11px] font-semibold text-[#172B4D] mb-1"
+                                          className="block text-sm font-semibold text-[#172B4D] mb-1"
                                         >
                                           Job Title / Specialization — المسمى الوظيفي أو التخصص
                                         </label>
@@ -421,7 +436,7 @@ export function CentersPage() {
                                             })
                                           }
                                           placeholder="e.g. Mathematics Teacher"
-                                          className="jusoor-input w-full px-2.5 py-1.5 text-xs"
+                                          className="jusoor-input w-full px-3 py-2 text-[15px]"
                                           dir="auto"
                                         />
                                       </div>
@@ -435,7 +450,7 @@ export function CentersPage() {
                                             })
                                           }
                                           aria-label="دور العضو في المركز"
-                                          className="jusoor-select w-full px-2.5 py-1.5 text-xs"
+                                          className="jusoor-select w-full px-3 py-2 text-[15px]"
                                         >
                                           <option value="INSTRUCTOR">مدرّب</option>
                                           <option value="STAFF">موظف مركز</option>
@@ -445,14 +460,14 @@ export function CentersPage() {
                                       <div className="flex items-center gap-2">
                                         <button
                                           type="submit"
-                                          className="btn-jusoor-primary px-3 py-1 text-[11px] cursor-pointer"
+                                          className="btn-jusoor-primary px-3.5 py-1.5 text-sm cursor-pointer"
                                         >
                                           حفظ التعديل
                                         </button>
                                         <button
                                           type="button"
                                           onClick={() => setEditingMember(null)}
-                                          className="btn-jusoor-outline px-3 py-1 text-[11px] cursor-pointer"
+                                          className="btn-jusoor-outline px-3.5 py-1.5 text-sm cursor-pointer"
                                         >
                                           إلغاء
                                         </button>
@@ -466,11 +481,11 @@ export function CentersPage() {
                         </div>
 
                         <div className="col-12 col-md-6">
-                          <div className="text-xs font-bold text-[#102A43] flex items-center gap-1.5 mb-2">
+                          <div className="text-sm font-bold text-[#102A43] flex items-center gap-1.5 mb-2.5">
                             <i className="bi bi-book text-[#0F766E]" aria-hidden="true" />
                             <span>دورات المركز</span>
                           </div>
-                          <div className="space-y-1.5 text-xs">
+                          <div className="space-y-2 text-[15px]">
                             {center.courses.map((c) => (
                               <Link
                                 key={c.id}
@@ -489,13 +504,13 @@ export function CentersPage() {
                           {activeCenterId === center.id ? (
                             <form
                               onSubmit={(e) => handleAddMember(e, center.id)}
-                              className="jusoor-subcard p-3.5 space-y-3"
+                              className="jusoor-subcard p-4 space-y-3"
                             >
-                              <div className="row g-2.5">
+                              <div className="row g-3">
                                 <div className="col-12 col-sm-4">
                                   <label
                                     htmlFor={`member-email-${center.id}`}
-                                    className="block text-[11px] font-semibold text-[#172B4D] mb-1"
+                                    className="block text-sm font-semibold text-[#172B4D] mb-1.5"
                                   >
                                     البريد الإلكتروني للعضو
                                   </label>
@@ -506,13 +521,13 @@ export function CentersPage() {
                                     value={staffEmail}
                                     onChange={(e) => setStaffEmail(e.target.value)}
                                     placeholder="teacher@example.com"
-                                    className="jusoor-input w-full px-3 py-1.5 text-xs"
+                                    className="jusoor-input w-full px-3.5 py-2 text-[15px]"
                                   />
                                 </div>
                                 <div className="col-12 col-sm-4">
                                   <label
                                     htmlFor={`member-role-${center.id}`}
-                                    className="block text-[11px] font-semibold text-[#172B4D] mb-1"
+                                    className="block text-sm font-semibold text-[#172B4D] mb-1.5"
                                   >
                                     الدور الإداري بالمركز
                                   </label>
@@ -520,7 +535,7 @@ export function CentersPage() {
                                     id={`member-role-${center.id}`}
                                     value={staffRole}
                                     onChange={(e) => setStaffRole(e.target.value)}
-                                    className="jusoor-select w-full px-3 py-1.5 text-xs"
+                                    className="jusoor-select w-full px-3.5 py-2 text-[15px]"
                                   >
                                     <option value="INSTRUCTOR">مدرّب</option>
                                     <option value="STAFF">موظف مركز</option>
@@ -530,7 +545,7 @@ export function CentersPage() {
                                 <div className="col-12 col-sm-4">
                                   <label
                                     htmlFor={`member-job-title-${center.id}`}
-                                    className="block text-[11px] font-semibold text-[#172B4D] mb-1"
+                                    className="block text-sm font-semibold text-[#172B4D] mb-1.5"
                                   >
                                     Job Title / Specialization
                                   </label>
@@ -543,7 +558,7 @@ export function CentersPage() {
                                       setStaffJobTitle(e.target.value)
                                     }
                                     placeholder="e.g. Mathematics Teacher"
-                                    className="jusoor-input w-full px-3 py-1.5 text-xs"
+                                    className="jusoor-input w-full px-3.5 py-2 text-[15px]"
                                     dir="auto"
                                   />
                                 </div>
@@ -551,7 +566,7 @@ export function CentersPage() {
                               <div className="flex items-center gap-2">
                                 <button
                                   type="submit"
-                                  className="btn-jusoor-primary px-4 py-1.5 text-xs cursor-pointer"
+                                  className="btn-jusoor-primary px-4 py-2 text-[15px] cursor-pointer"
                                 >
                                   إضافة العضو للمركز
                                 </button>
@@ -561,7 +576,7 @@ export function CentersPage() {
                                     setActiveCenterId(null);
                                     setStaffJobTitle('');
                                   }}
-                                  className="btn-jusoor-outline px-3 py-1.5 text-xs cursor-pointer"
+                                  className="btn-jusoor-outline px-4 py-2 text-[15px] cursor-pointer"
                                 >
                                   إلغاء
                                 </button>
@@ -574,7 +589,7 @@ export function CentersPage() {
                                 setActiveCenterId(center.id);
                                 setError(null);
                               }}
-                              className="text-xs font-bold text-[#0F766E] hover:underline cursor-pointer"
+                              className="text-[15px] font-bold text-[#0F766E] hover:underline cursor-pointer"
                             >
                               + إضافة مدرّب أو موظف وتحديد مسماه الوظيفي
                             </button>
@@ -584,81 +599,84 @@ export function CentersPage() {
                     </div>
                   </div>
                 </div>
+                </RevealSection>
               );
             })}
           </div>
         )}
       </div>
 
-      {showCreate && (
-        <div
-          className="fixed inset-0 z-50 bg-[#102A43]/60 backdrop-blur-xs flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="jusoor-card w-full max-w-md p-5 sm:p-6 space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-[#DCE5F0]">
-              <h2 className="font-display text-lg font-bold text-[#102A43] m-0">
-                إنشاء مركز تعليمي جديد
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowCreate(false)}
-                aria-label="إغلاق"
-                className="w-8 h-8 text-[#64748B] hover:bg-[#EEF4FA] rounded-lg inline-flex items-center justify-center cursor-pointer"
-              >
-                <i className="bi bi-x-lg" aria-hidden="true" />
-              </button>
-            </div>
-            <form onSubmit={handleCreateCenter} className="space-y-3">
-              <input
-                type="text"
-                required
-                placeholder="اسم المركز أو الأكاديمية"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="jusoor-input w-full px-3 py-2 text-sm"
-              />
-              <textarea
-                required
-                rows={3}
-                placeholder="وصف رسالة المركز وتخصصاته"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                className="jusoor-textarea w-full px-3 py-2 text-sm"
-              />
-              <div className="row g-2.5">
-                <div className="col-6">
-                  <input
-                    type="text"
-                    required
-                    placeholder="المدينة"
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    className="jusoor-input w-full px-3 py-2 text-sm"
-                  />
-                </div>
-                <div className="col-6">
-                  <input
-                    type="text"
-                    required
-                    placeholder="الدولة"
-                    value={country}
-                    onChange={(e) => setCountry(e.target.value)}
-                    className="jusoor-input w-full px-3 py-2 text-sm"
-                  />
-                </div>
-              </div>
-              <button
-                type="submit"
-                className="btn-jusoor-primary w-full py-2.5 text-sm cursor-pointer"
-              >
-                إنشاء المركز
-              </button>
-            </form>
+      <MotionModal
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        labelledBy="create-center-modal-title"
+        maxWidthClass="max-w-md"
+      >
+        <div className="space-y-4">
+          <div className="flex items-center justify-between pb-2.5 border-b border-[#DCE5F0]">
+            <h2
+              id="create-center-modal-title"
+              className="jusoor-card-title m-0"
+            >
+              إنشاء مركز تعليمي جديد
+            </h2>
+            <button
+              type="button"
+              onClick={() => setShowCreate(false)}
+              aria-label="إغلاق"
+              className="w-9 h-9 text-[#64748B] hover:bg-[#EEF4FA] rounded-lg inline-flex items-center justify-center cursor-pointer"
+            >
+              <i className="bi bi-x-lg" aria-hidden="true" />
+            </button>
           </div>
+          <form onSubmit={handleCreateCenter} className="space-y-3.5">
+            <input
+              type="text"
+              required
+              placeholder="اسم المركز أو الأكاديمية"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
+            />
+            <textarea
+              required
+              rows={3}
+              placeholder="وصف رسالة المركز وتخصصاته"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="jusoor-textarea w-full px-3.5 py-2.5 text-[15px]"
+            />
+            <div className="row g-2.5">
+              <div className="col-6">
+                <input
+                  type="text"
+                  required
+                  placeholder="المدينة"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
+                />
+              </div>
+              <div className="col-6">
+                <input
+                  type="text"
+                  required
+                  placeholder="الدولة"
+                  value={country}
+                  onChange={(e) => setCountry(e.target.value)}
+                  className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
+                />
+              </div>
+            </div>
+            <button
+              type="submit"
+              className="btn-jusoor-primary w-full py-2.5 text-[15px] cursor-pointer"
+            >
+              إنشاء المركز
+            </button>
+          </form>
         </div>
-      )}
+      </MotionModal>
     </div>
   );
 }

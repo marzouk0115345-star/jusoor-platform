@@ -1,8 +1,10 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { useParams, Link, useSearchParams } from 'react-router-dom';
+import { useParams, Link, useSearchParams, useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   apiFetch,
   ApiError,
+  buildCheckoutPath,
   cancelCourseEnrollment,
   confirmCourseCompletion,
   COURSE_STATUS_LABELS_AR,
@@ -17,6 +19,7 @@ import {
   type WalletPaymentItem,
 } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { SafeImage } from '../components/SafeImage';
 import { TeacherSessionsBookingSection } from '../components/TeacherSessionsBookingSection';
 import { FormattedLessonContent } from '../components/courses/FormattedLessonContent';
@@ -26,6 +29,10 @@ import { PageHeader } from '../components/ui/PageHeader';
 import { StateBanner } from '../components/ui/StateBanner';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton';
+import {
+  AnimatedProgressBar,
+  JUSOOR_TRANSITION,
+} from '../components/ui/MotionPrimitives';
 
 interface CourseDetailResponse {
   course: {
@@ -131,8 +138,11 @@ interface CourseDetailResponse {
 
 export function CourseDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { user, openAuthModal, refreshUser } = useAuth();
+  const { showToast } = useToast();
+  const reduced = useReducedMotion();
   const [data, setData] = useState<CourseDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeLessonId, setActiveLessonId] = useState<number | null>(null);
@@ -205,6 +215,15 @@ export function CourseDetailPage() {
       openAuthModal();
       return;
     }
+    if (data && Number(data.course.price || 0) > 0) {
+      navigate(
+        buildCheckoutPath({
+          type: 'COURSE_ENROLLMENT',
+          courseId: data.course.id,
+        })
+      );
+      return;
+    }
     setError(null);
     setFeedback(null);
     setEnrolling(true);
@@ -214,15 +233,18 @@ export function CourseDetailPage() {
         method: 'POST',
         body: JSON.stringify({ idempotencyKey }),
       });
-      setFeedback(
+      const msg =
         Number(data?.course.price || 0) > 0
           ? 'تم تسجيلك في الدورة وخصم التكلفة من رصيد محفظتك الافتراضية، وحفظ المستحقات في الضمان.'
-          : 'تم تسجيلك في الدورة بنجاح!'
-      );
+          : 'تم تسجيلك في الدورة بنجاح!';
+      setFeedback(msg);
+      showToast('success', msg);
       await loadCourse();
       await refreshUser();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر التسجيل');
+      const errMsg = err instanceof Error ? err.message : 'تعذر التسجيل';
+      setError(errMsg);
+      showToast('error', errMsg);
     } finally {
       setEnrolling(false);
     }
@@ -234,15 +256,17 @@ export function CourseDetailPage() {
     setFeedback(null);
     try {
       const res = await confirmCourseCompletion(data.course.id);
-      setFeedback(
-        res.earningsReleased
-          ? 'تم تأكيد إتمام الدورة وتحرير المستحقات الافتراضية للمدرّب.'
-          : 'تم تسجيل تأكيد إتمام الدورة.'
-      );
+      const msg = res.earningsReleased
+        ? 'تم تأكيد إتمام الدورة وتحرير المستحقات الافتراضية للمدرّب.'
+        : 'تم تسجيل تأكيد إتمام الدورة.';
+      setFeedback(msg);
+      showToast('success', msg);
       await loadCourse();
       await refreshUser();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر تأكيد إتمام الدورة.');
+      const errMsg = err instanceof Error ? err.message : 'تعذر تأكيد إتمام الدورة.';
+      setError(errMsg);
+      showToast('error', errMsg);
     }
   };
 
@@ -252,11 +276,11 @@ export function CourseDetailPage() {
     setFeedback(null);
     try {
       const res = await cancelCourseEnrollment(data.course.id);
-      setFeedback(
-        res.refunded
-          ? 'تم إلغاء اشتراكك واسترداد المبلغ الافتراضي بالكامل إلى محفظتك.'
-          : 'تم إلغاء الاشتراك في الدورة.'
-      );
+      const msg = res.refunded
+        ? 'تم إلغاء اشتراكك واسترداد المبلغ الافتراضي بالكامل إلى محفظتك.'
+        : 'تم إلغاء الاشتراك في الدورة.';
+      setFeedback(msg);
+      showToast('success', msg);
       await loadCourse();
       await refreshUser();
     } catch (err) {
@@ -265,7 +289,9 @@ export function CourseDetailPage() {
         setDisputeModalOpen(true);
         return;
       }
-      setError(err instanceof Error ? err.message : 'تعذر إلغاء الاشتراك.');
+      const errMsg = err instanceof Error ? err.message : 'تعذر إلغاء الاشتراك.';
+      setError(errMsg);
+      showToast('error', errMsg);
     }
   };
 
@@ -276,12 +302,14 @@ export function CourseDetailPage() {
       const res = await apiFetch<{
         progress: { completionPercent: number };
       }>(`/api/courses/${id}/lessons/${lessonId}/complete`, { method: 'POST' });
-      setFeedback(
-        `تم تسجيل إتمام الدرس. نسبة التقدم الحالية: ${res.progress.completionPercent}%`
-      );
+      const msg = `تم تسجيل إتمام الدرس. نسبة التقدم الحالية: ${res.progress.completionPercent}%`;
+      setFeedback(msg);
+      showToast('success', msg);
       await loadCourse();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر تحديث التقدم');
+      const errMsg = err instanceof Error ? err.message : 'تعذر تحديث التقدم';
+      setError(errMsg);
+      showToast('error', errMsg);
     }
   };
 
@@ -364,7 +392,7 @@ export function CourseDetailPage() {
           icon="bi-book"
           title={error || 'الدورة غير متوفرة'}
           action={
-            <Link to="/courses" className="btn-jusoor-primary px-4 py-2 text-xs">
+            <Link to="/courses" className="btn-jusoor-primary px-4 py-2.5 text-[15px]">
               العودة إلى الدورات
             </Link>
           }
@@ -450,13 +478,13 @@ export function CourseDetailPage() {
         title={data.course.title}
         subtitle={data.course.subtitle}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             {data.course.canManage && (
               <button
                 type="button"
                 onClick={() => setEditModalOpen(true)}
                 data-testid="course-detail-edit-btn"
-                className="btn-jusoor-primary px-4 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                className="btn-jusoor-primary px-4 py-2.5 text-[15px] inline-flex items-center gap-2 cursor-pointer"
               >
                 <i className="bi bi-pencil-square" aria-hidden="true" />
                 <span>تعديل الدورة والدروس</span>
@@ -464,7 +492,7 @@ export function CourseDetailPage() {
             )}
             <Link
               to={`/instructors/${data.course.instructorId}`}
-              className="btn-jusoor-outline px-4 py-2 text-xs inline-flex items-center gap-2"
+              className="btn-jusoor-outline px-4 py-2.5 text-[15px] inline-flex items-center gap-2"
             >
               <i className="bi bi-person-badge text-[#0F766E]" aria-hidden="true" />
               <span>المدرّب: {data.course.instructorName}</span>
@@ -487,33 +515,33 @@ export function CourseDetailPage() {
         <div className="jusoor-card p-4 sm:p-6">
           <div className="row g-4 align-items-center">
             <div className="col-12 col-lg-8 space-y-4">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="px-2.5 py-1 rounded-md bg-[#E8F8F5] text-[#0F766E] font-bold">
-                  المجال: {data.course.fieldNameAr}
+              <div className="flex flex-wrap items-center gap-2.5 text-sm">
+                <span className="px-3 py-1 rounded-lg bg-[#E8F8F5] text-[#0F766E] font-bold">
+                  المجال: {data.course.customFieldName || data.course.fieldNameAr}
                 </span>
-                <span className="px-2.5 py-1 rounded-md bg-[#EEF4FA] text-[#102A43] font-semibold">
+                <span className="px-3 py-1 rounded-lg bg-[#EEF4FA] text-[#102A43] font-semibold">
                   المستوى: {LEVEL_LABELS_AR[data.course.level] || data.course.level}
                 </span>
-                <span className="px-2.5 py-1 rounded-md bg-[#F8FBFF] border border-[#DCE5F0] text-[#102A43] font-mono-num font-bold">
+                <span className="px-3 py-1 rounded-lg bg-[#F8FBFF] border border-[#DCE5F0] text-[#102A43] font-mono-num font-bold">
                   {Number(data.course.price) <= 0
                     ? 'مجانية'
                     : formatVirtualCredits(data.course.price)}
                 </span>
                 {data.course.centerName && (
-                  <span className="px-2.5 py-1 rounded-md bg-[#F8FBFF] border border-[#DCE5F0] text-[#64748B] font-semibold">
+                  <span className="px-3 py-1 rounded-lg bg-[#F8FBFF] border border-[#DCE5F0] text-[#475569] font-semibold">
                     {data.course.centerName}
                   </span>
                 )}
               </div>
 
-              <p className="text-sm text-[#172B4D] leading-relaxed whitespace-pre-line m-0">
+              <p className="text-[15px] sm:text-base text-[#172B4D] leading-relaxed whitespace-pre-line m-0">
                 {data.course.description}
               </p>
 
               {data.course.targetAudience && (
-                <div className="text-xs text-[#172B4D] bg-[#F8FBFF] border border-[#DCE5F0] rounded-lg px-3 py-2 flex items-start gap-2">
+                <div className="text-sm text-[#172B4D] bg-[#F8FBFF] border border-[#DCE5F0] rounded-xl px-4 py-3 flex items-start gap-2.5">
                   <i
-                    className="bi bi-people-fill text-[#247BA0] shrink-0 mt-0.5"
+                    className="bi bi-people-fill text-[#247BA0] shrink-0 mt-0.5 text-base"
                     aria-hidden="true"
                   />
                   <span>
@@ -523,7 +551,7 @@ export function CourseDetailPage() {
               )}
 
               {educationalClassification.length > 0 && (
-                <div className="text-xs text-[#64748B] flex flex-wrap items-center gap-1.5">
+                <div className="text-sm text-[#64748B] flex flex-wrap items-center gap-2">
                   <span className="font-bold text-[#102A43]">
                     التصنيف الدراسي:
                   </span>
@@ -537,8 +565,8 @@ export function CourseDetailPage() {
               )}
 
               {data.progress && (
-                <div className="space-y-1.5 max-w-md">
-                  <div className="flex items-center justify-between text-xs font-semibold text-[#102A43]">
+                <div className="space-y-2 max-w-md">
+                  <div className="flex items-center justify-between text-sm font-semibold text-[#102A43]">
                     <span>تقدمك في الدورة</span>
                     <span className="font-mono-num">
                       {data.progress.completionPercent}% (
@@ -546,12 +574,10 @@ export function CourseDetailPage() {
                       {data.progress.totalLessonsCount})
                     </span>
                   </div>
-                  <div className="h-2 bg-[#EEF4FA] rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-[#20B8A6] transition-all"
-                      style={{ width: `${data.progress.completionPercent}%` }}
-                    />
-                  </div>
+                  <AnimatedProgressBar
+                    percent={data.progress.completionPercent}
+                    colorClass="bg-[#247BA0]"
+                  />
                 </div>
               )}
 
@@ -561,7 +587,7 @@ export function CourseDetailPage() {
                   data.course.enrollmentStatus === 'CLOSED' ||
                   (data.course.maxStudents &&
                     (data.course.enrollmentsCount ?? 0) >= data.course.maxStudents) ? (
-                    <span className="inline-flex items-center gap-2 text-xs font-bold text-[#92400E] bg-[#FFFBEB] px-3.5 py-2 rounded-lg border border-[#FDE68A]">
+                    <span className="inline-flex items-center gap-2 text-sm font-bold text-[#92400E] bg-[#FFFBEB] px-4 py-2.5 rounded-xl border border-[#FDE68A]">
                       <i className="bi bi-pause-circle-fill" aria-hidden="true" />
                       <span>
                         {data.course.enrollmentStatus === 'PAUSED'
@@ -578,18 +604,18 @@ export function CourseDetailPage() {
                         disabled={enrolling}
                         onClick={handleEnroll}
                         data-testid="course-enroll-btn"
-                        className="btn-jusoor-primary px-5 py-2.5 text-sm cursor-pointer disabled:opacity-60"
+                        className="btn-jusoor-primary px-5 py-2.5 text-[15px] cursor-pointer disabled:opacity-60"
                       >
                         {enrolling
                           ? 'جارٍ تنفيذ الاشتراك...'
-                          : Number(data.course.price) === 0
+                          : Number(data.course.price) <= 0
                           ? 'التسجيل المجاني في الدورة'
-                          : `الاشتراك من المحفظة الافتراضية (${formatVirtualCredits(
+                          : `الانتقال للدفع والاشتراك (${formatVirtualCredits(
                               data.course.price
                             )})`}
                       </button>
                       {Number(data.course.price) > 0 && (
-                        <div className="text-xs text-[#64748B] space-y-0.5">
+                        <div className="text-sm text-[#64748B] space-y-0.5">
                           <div>
                             {VIRTUAL_WALLET_SHORT_DISCLAIMER_AR}
                             {user?.wallet
@@ -604,16 +630,16 @@ export function CourseDetailPage() {
                   )}
                 </div>
               ) : (
-                <div className="space-y-2.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="inline-flex items-center gap-2 text-xs font-bold text-[#0F766E] bg-[#E8F8F5] px-3.5 py-2 rounded-lg border border-[#99E2D8]">
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="inline-flex items-center gap-2 text-sm font-bold text-[#0F766E] bg-[#E8F8F5] px-4 py-2 rounded-xl border border-[#99E2D8]">
                       <i className="bi bi-award-fill" aria-hidden="true" />
                       <span>أنت مسجل في هذه الدورة</span>
                     </div>
                     {data.payment && (
                       <span
                         data-testid="course-payment-status-badge"
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
+                        className={`px-3.5 py-2 rounded-xl text-sm font-bold border ${
                           data.payment.status === 'RELEASED'
                             ? 'bg-[#E8F8F5] text-[#0F766E] border-[#99E2D8]'
                             : data.payment.status === 'FROZEN'
@@ -629,12 +655,12 @@ export function CourseDetailPage() {
                   </div>
 
                   {data.payment && data.payment.status === 'HELD' && (
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2.5">
                       <button
                         type="button"
                         onClick={handleConfirmCourseCompletion}
                         data-testid="course-confirm-completion-btn"
-                        className="btn-jusoor-navy px-3.5 py-1.5 text-xs cursor-pointer"
+                        className="btn-jusoor-navy px-4 py-2 text-[15px] cursor-pointer"
                       >
                         تأكيد إتمام الدورة وتحرير المستحقات
                       </button>
@@ -643,7 +669,7 @@ export function CourseDetailPage() {
                           type="button"
                           onClick={handleCancelCourseEnrollment}
                           data-testid="course-cancel-refund-btn"
-                          className="px-3.5 py-1.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2] text-xs font-semibold cursor-pointer"
+                          className="px-4 py-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2] text-[15px] font-semibold cursor-pointer"
                         >
                           إلغاء واسترداد قبل بدء الدروس
                         </button>
@@ -653,7 +679,7 @@ export function CourseDetailPage() {
                           type="button"
                           onClick={() => setDisputeModalOpen(true)}
                           data-testid="course-open-dispute-btn"
-                          className="px-3.5 py-1.5 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] text-[#92400E] hover:bg-[#FEF3C7] text-xs font-semibold cursor-pointer"
+                          className="px-4 py-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] text-[#92400E] hover:bg-[#FEF3C7] text-[15px] font-semibold cursor-pointer"
                         >
                           فتح نزاع
                         </button>
@@ -695,12 +721,12 @@ export function CourseDetailPage() {
         {/* Curriculum + Lesson Viewer */}
         <div className="row g-4">
           <div className="col-12 col-lg-5">
-            <div className="jusoor-card p-4 sm:p-5 h-full space-y-3">
-              <h2 className="font-display text-lg font-bold text-[#102A43] m-0">
+            <div className="jusoor-card p-4 sm:p-5 h-full space-y-3.5">
+              <h2 className="jusoor-card-title text-[#102A43] m-0">
                 محتوى الدورة ({data.lessons.length} دروس)
               </h2>
               {data.lessons.length === 0 ? (
-                <p className="text-xs text-[#64748B] m-0">
+                <p className="text-sm text-[#64748B] m-0">
                   لم تُضف دروس لهذه الدورة بعد.
                 </p>
               ) : (
@@ -711,45 +737,45 @@ export function CourseDetailPage() {
                       type="button"
                       onClick={() => setActiveLessonId(lesson.id)}
                       data-testid={`course-detail-lesson-btn-${idx}`}
-                      className={`w-full text-start py-3 px-3 rounded-lg transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                      className={`w-full text-start py-3.5 px-3 rounded-xl transition-colors flex items-center justify-between gap-3 cursor-pointer ${
                         activeLesson?.id === lesson.id
-                          ? 'bg-[#E8F8F5] text-[#0B4F4A]'
-                          : 'hover:bg-[#F5F8FC] text-[#172B4D]'
+                          ? 'bg-[#EAF4F8] text-[#102A43] border-s-2 border-[#247BA0]'
+                          : 'hover:bg-[#F7F9FC] text-[#172B4D]'
                       }`}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex items-center gap-3 min-w-0">
                         <i
                           className={`bi ${
                             lesson.completed
-                              ? 'bi-check-circle-fill text-[#0F766E]'
+                              ? 'bi-check-circle-fill text-[#16A34A]'
                               : lesson.unlocked
                               ? 'bi-play-circle text-[#247BA0]'
                               : 'bi-lock text-[#64748B]'
-                          } shrink-0`}
+                          } shrink-0 text-base`}
                           aria-hidden="true"
                         />
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-[11px] font-bold text-[#0F766E]">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2 text-sm">
+                            <span className="font-bold text-[#247BA0]">
                               {formatArabicLessonOrdinal(idx)}
                             </span>
                             {lesson.moduleTitle && (
-                              <span className="text-[10px] font-bold text-[#247BA0] truncate">
+                              <span className="font-semibold text-[#64748B] truncate">
                                 · {lesson.moduleTitle}
                               </span>
                             )}
                             {lesson.isFreePreview && !data.enrollment && (
-                              <span className="text-[10px] font-semibold text-[#0F766E] bg-[#E8F8F5] px-1.5 py-0.5 rounded">
+                              <span className="font-semibold text-[#0F766E] bg-[#E8F8F5] px-2 py-0.5 rounded-md">
                                 معاينة مجانية
                               </span>
                             )}
                           </div>
-                          <span className="text-sm font-semibold truncate block">
+                          <span className="text-[15px] font-semibold truncate block">
                             {lesson.title}
                           </span>
                         </div>
                       </div>
-                      <span className="text-xs font-mono-num text-[#64748B] shrink-0">
+                      <span className="text-sm font-mono-num text-[#64748B] shrink-0">
                         {lesson.durationMinutes} د
                       </span>
                     </button>
@@ -765,52 +791,66 @@ export function CourseDetailPage() {
               id="course-lesson-viewer"
               className={`jusoor-card p-4 sm:p-6 h-full space-y-4 transition-all ${
                 highlightedLessonId && activeLesson?.id === highlightedLessonId
-                  ? 'ring-2 ring-[#20B8A6] bg-[#F0FDFA]/40'
+                  ? 'ring-2 ring-[#247BA0] bg-[#EAF4F8]/35'
                   : ''
               }`}
             >
               {activeLesson ? (
-                <>
-                  <div className="flex items-center justify-between gap-4 pb-3 border-b border-[#EDF2F7]">
-                    <div className="space-y-0.5 min-w-0">
-                      <div className="text-xs font-bold text-[#0F766E]">
-                        {formatArabicLessonOrdinal(resolvedLessonIndex)}
-                        {activeLesson.moduleTitle
-                          ? ` — ${activeLesson.moduleTitle}`
-                          : ''}
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={activeLesson.id}
+                    initial={reduced ? false : { opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={reduced ? undefined : { opacity: 0, y: -4 }}
+                    transition={JUSOOR_TRANSITION.fast}
+                    className="space-y-4"
+                  >
+                    <div className="flex items-center justify-between gap-4 pb-3 border-b border-[#EDF2F7]">
+                      <div className="space-y-1 min-w-0">
+                        <div className="text-sm font-bold text-[#247BA0]">
+                          {formatArabicLessonOrdinal(resolvedLessonIndex)}
+                          {activeLesson.moduleTitle
+                            ? ` — ${activeLesson.moduleTitle}`
+                            : ''}
+                        </div>
+                        <h2 className="jusoor-card-title text-[#102A43] m-0">
+                          {activeLesson.title}
+                        </h2>
                       </div>
-                      <h2 className="font-display text-lg font-bold text-[#102A43] m-0">
-                        {activeLesson.title}
-                      </h2>
+                      <span className="text-sm font-mono-num text-[#64748B] shrink-0">
+                        {activeLesson.durationMinutes} دقيقة
+                      </span>
                     </div>
-                    <span className="text-xs font-mono-num text-[#64748B] shrink-0">
-                      {activeLesson.durationMinutes} دقيقة
-                    </span>
-                  </div>
 
-                  <FormattedLessonContent content={activeLesson.content} />
+                    <FormattedLessonContent content={activeLesson.content} />
 
-                  {data.enrollment && activeLesson.unlocked && (
-                    <div className="pt-2">
-                      <button
-                        type="button"
-                        disabled={activeLesson.completed}
-                        onClick={() => handleCompleteLesson(activeLesson.id)}
-                        className={`px-4 py-2 text-sm font-semibold rounded-lg ${
-                          activeLesson.completed
-                            ? 'bg-[#EEF4FA] text-[#64748B] cursor-default'
-                            : 'btn-jusoor-primary cursor-pointer'
-                        }`}
-                      >
-                        {activeLesson.completed
-                          ? 'تم إتمام هذا الدرس'
-                          : 'تحديد الدرس كمكتمل'}
-                      </button>
-                    </div>
-                  )}
-                </>
+                    {data.enrollment && activeLesson.unlocked && (
+                      <div className="pt-2">
+                        <button
+                          type="button"
+                          disabled={activeLesson.completed}
+                          onClick={() => handleCompleteLesson(activeLesson.id)}
+                          className={`px-4 py-2.5 text-[15px] font-semibold rounded-xl ${
+                            activeLesson.completed
+                              ? 'bg-[#EAF4F8] text-[#16A34A] cursor-default inline-flex items-center gap-2'
+                              : 'btn-jusoor-primary cursor-pointer'
+                          }`}
+                        >
+                          {activeLesson.completed && (
+                            <i className="bi bi-check-circle-fill" aria-hidden="true" />
+                          )}
+                          <span>
+                            {activeLesson.completed
+                              ? 'تم إتمام هذا الدرس'
+                              : 'تحديد الدرس كمكتمل'}
+                          </span>
+                        </button>
+                      </div>
+                    )}
+                  </motion.div>
+                </AnimatePresence>
               ) : (
-                <p className="text-sm text-[#64748B] m-0">اختر درساً للعرض.</p>
+                <p className="text-[15px] text-[#64748B] m-0">اختر درساً للعرض.</p>
               )}
             </div>
           </div>
@@ -822,27 +862,27 @@ export function CourseDetailPage() {
             {data.quizzes.map((quiz) => (
               <div key={quiz.id} className="col-12 col-lg-6">
                 <div className="jusoor-card p-5 space-y-4 h-full">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-display text-lg font-bold text-[#102A43] m-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="jusoor-card-title text-[#102A43] m-0">
                       {quiz.title}
                     </h3>
-                    <span className="text-xs font-mono-num text-[#64748B]">
+                    <span className="text-sm font-mono-num text-[#64748B]">
                       النجاح: {quiz.passingScore}%
                     </span>
                   </div>
                   {quiz.questions.map((q) => (
                     <div
                       key={q.id}
-                      className="space-y-2 pt-2 border-t border-[#EDF2F7]"
+                      className="space-y-2.5 pt-3 border-t border-[#EDF2F7]"
                     >
-                      <div className="text-sm font-semibold text-[#102A43]">
+                      <div className="text-[15px] font-semibold text-[#102A43]">
                         {q.questionText}
                       </div>
-                      <div className="space-y-1.5">
+                      <div className="space-y-2">
                         {q.answers.map((ans) => (
                           <label
                             key={ans.id}
-                            className="flex items-center gap-2 text-xs text-[#172B4D] cursor-pointer"
+                            className="flex items-center gap-2.5 text-sm text-[#172B4D] cursor-pointer"
                           >
                             <input
                               type="radio"
@@ -864,13 +904,13 @@ export function CourseDetailPage() {
                   <button
                     type="button"
                     onClick={() => handleSubmitQuiz(quiz.id)}
-                    className="btn-jusoor-navy px-4 py-2 text-xs cursor-pointer"
+                    className="btn-jusoor-navy px-4 py-2.5 text-[15px] cursor-pointer"
                   >
                     إرسال الإجابات والتصحيح التلقائي
                   </button>
 
                   {quiz.attempts.length > 0 && (
-                    <div className="pt-2 text-xs text-[#64748B]">
+                    <div className="pt-2 text-sm text-[#64748B]">
                       آخر محاولة: {quiz.attempts[0].score} /{' '}
                       {quiz.attempts[0].maxScore} (
                       {quiz.attempts[0].passed ? 'ناجح' : 'حاول مجدداً'})
@@ -883,10 +923,10 @@ export function CourseDetailPage() {
             {data.assignments.map((assign) => (
               <div key={assign.id} className="col-12 col-lg-6">
                 <div className="jusoor-card p-5 space-y-4 h-full">
-                  <h3 className="font-display text-lg font-bold text-[#102A43] m-0">
+                  <h3 className="jusoor-card-title text-[#102A43] m-0">
                     {assign.title}
                   </h3>
-                  <p className="text-xs text-[#64748B] leading-relaxed m-0">
+                  <p className="text-[15px] text-[#64748B] leading-relaxed m-0">
                     {assign.instructions}
                   </p>
                   <form
@@ -899,17 +939,17 @@ export function CourseDetailPage() {
                       value={assignmentText}
                       onChange={(e) => setAssignmentText(e.target.value)}
                       placeholder="اكتب حل التكليف أو رابط المشروع التطبيقي..."
-                      className="jusoor-textarea w-full px-3 py-2 text-sm"
+                      className="jusoor-textarea w-full px-3.5 py-2.5 text-[15px]"
                     />
                     <button
                       type="submit"
-                      className="btn-jusoor-primary px-4 py-2 text-xs cursor-pointer"
+                      className="btn-jusoor-primary px-4 py-2.5 text-[15px] cursor-pointer"
                     >
                       تسليم التكليف
                     </button>
                   </form>
                   {assign.submissions.length > 0 && (
-                    <div className="pt-2 border-t border-[#EDF2F7] text-xs text-[#64748B]">
+                    <div className="pt-3 border-t border-[#EDF2F7] text-sm text-[#64748B]">
                       تم التسليم ({assign.submissions.length}) — الحالة:{' '}
                       {assign.submissions[0].status}
                     </div>
@@ -930,28 +970,28 @@ export function CourseDetailPage() {
 
         {/* Course Reviews */}
         <div className="jusoor-card p-4 sm:p-6 space-y-4">
-          <h3 className="font-display text-lg font-bold text-[#102A43] m-0">
+          <h3 className="jusoor-card-title text-[#102A43] m-0">
             تقييمات المتعلّمين ({data.reviews.length})
           </h3>
           {data.reviews.length > 0 ? (
             <div className="divide-y divide-[#EDF2F7]">
               {data.reviews.map((rev) => (
-                <div key={rev.id} className="py-3 space-y-1">
-                  <div className="flex items-center justify-between text-xs">
+                <div key={rev.id} className="py-3.5 space-y-1.5">
+                  <div className="flex items-center justify-between text-sm">
                     <span className="font-bold text-[#102A43]">
                       {rev.authorName}
                     </span>
-                    <span className="inline-flex items-center gap-1 text-[#B45309] font-mono-num font-bold">
+                    <span className="inline-flex items-center gap-1.5 text-[#B45309] font-mono-num font-bold">
                       <i className="bi bi-star-fill text-[#F59E0B]" aria-hidden="true" />
                       {rev.rating}/5
                     </span>
                   </div>
-                  <p className="text-sm text-[#172B4D] m-0">{rev.comment}</p>
+                  <p className="text-[15px] text-[#172B4D] m-0 leading-relaxed">{rev.comment}</p>
                 </div>
               ))}
             </div>
           ) : (
-            <p className="text-xs text-[#64748B] m-0">
+            <p className="text-sm text-[#64748B] m-0">
               لا توجد تقييمات لهذه الدورة بعد.
             </p>
           )}
@@ -965,7 +1005,7 @@ export function CourseDetailPage() {
                 value={reviewRating}
                 onChange={(e) => setReviewRating(Number(e.target.value))}
                 aria-label="التقييم"
-                className="jusoor-select px-3 py-2 text-sm"
+                className="jusoor-select px-3.5 py-2.5 text-[15px]"
               >
                 <option value={5}>5 نجوم</option>
                 <option value={4}>4 نجوم</option>
@@ -979,11 +1019,11 @@ export function CourseDetailPage() {
                 value={reviewComment}
                 onChange={(e) => setReviewComment(e.target.value)}
                 placeholder="شارك تجربتك في هذه الدورة..."
-                className="jusoor-input flex-1 px-3 py-2 text-sm"
+                className="jusoor-input flex-1 px-3.5 py-2.5 text-[15px]"
               />
               <button
                 type="submit"
-                className="btn-jusoor-navy px-4 py-2 text-sm cursor-pointer whitespace-nowrap"
+                className="btn-jusoor-navy px-4 py-2.5 text-[15px] cursor-pointer whitespace-nowrap"
               >
                 إرسال التقييم
               </button>

@@ -46,6 +46,7 @@ import {
   resolveCourseFieldDisplay,
 } from '../../lib/domain.ts';
 import {
+  AiServiceError,
   getAiConfigurationStatus,
   generateLearningDiagnosis,
 } from '../ai.ts';
@@ -1621,12 +1622,16 @@ router.post('/assistant/analyze', requireAuth, async (req: AuthRequest, res) => 
       roadmap: saved,
     });
   } catch (error) {
-    console.error('AI analyze error:', error);
+    if (error instanceof AiServiceError) {
+      return res.status(error.statusCode).json({
+        code: error.code,
+        error: error.message,
+      });
+    }
+    console.error('AI analyze unexpected error:', error);
     res.status(500).json({
-      error:
-        error instanceof Error
-          ? error.message
-          : 'تعذر إتمام التحليل الذكي حالياً.',
+      code: 'AI_INTERNAL_ERROR',
+      error: 'تعذر إتمام التحليل الذكي وحفظ خطة التعلّم حالياً. يرجى المحاولة مرة أخرى بعد قليل.',
     });
   }
 });

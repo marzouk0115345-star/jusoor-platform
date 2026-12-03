@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   apiFetch,
   getCenterVerificationLabelAr,
@@ -12,11 +13,13 @@ import {
   type CurriculumOverviewResponse,
 } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { PageHeader } from '../components/ui/PageHeader';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton';
 import { StateBanner } from '../components/ui/StateBanner';
 import { SafeImage } from '../components/SafeImage';
+import { JUSOOR_TRANSITION } from '../components/ui/MotionPrimitives';
 import {
   CenterOverviewTab,
   type CenterDashboardTabKey,
@@ -35,6 +38,8 @@ interface TaxonomyResponse {
 export function CenterDashboardPage() {
   const { centerId: centerIdParam } = useParams();
   const { user, openAuthModal } = useAuth();
+  const { showToast } = useToast();
+  const reducedMotion = useReducedMotion();
 
   const [myCenters, setMyCenters] = useState<CenterDashboardCenterItem[]>([]);
   const [selectedCenterId, setSelectedCenterId] = useState<number | null>(
@@ -74,8 +79,9 @@ export function CenterDashboardPage() {
   const notify = useCallback(
     (variant: 'success' | 'error', message: string) => {
       setBanner({ variant, message });
+      showToast(variant, message);
     },
-    []
+    [showToast]
   );
 
   const loadBootstrap = useCallback(async () => {
@@ -340,7 +346,7 @@ export function CenterDashboardPage() {
               <button
                 type="submit"
                 disabled={creatingCenter}
-                className="btn-jusoor-primary w-full py-2.5 text-sm cursor-pointer"
+                className="btn-jusoor-primary w-full py-2.5 text-[15px] cursor-pointer"
               >
                 {creatingCenter ? 'جارٍ الإنشاء...' : 'إنشاء المركز وتفعيل لوحة الإدارة'}
               </button>
@@ -351,7 +357,7 @@ export function CenterDashboardPage() {
               title="لا تملك صلاحية إدارة مركز تعليمي"
               description="هذا القسم مخصص لمالكي المراكز التعليمية وأعضاء الطاقم المصرّح لهم فقط."
               action={
-                <Link to="/dashboard" className="btn-jusoor-primary px-4 py-2 text-xs">
+                <Link to="/dashboard" className="btn-jusoor-primary px-4 py-2 text-[15px]">
                   العودة إلى لوحتي الشخصية
                 </Link>
               }
@@ -426,7 +432,7 @@ export function CenterDashboardPage() {
                 value={selectedCenterId ?? ''}
                 onChange={(e) => setSelectedCenterId(Number(e.target.value))}
                 aria-label="اختر المركز"
-                className="jusoor-select px-3 py-2 text-xs"
+                className="jusoor-select px-3.5 py-2 text-[15px]"
               >
                 {myCenters.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -437,14 +443,14 @@ export function CenterDashboardPage() {
             )}
             <Link
               to={activeCenter ? `/centers/${activeCenter.id}` : '/centers'}
-              className="btn-jusoor-outline px-3 py-2 text-xs inline-flex items-center gap-1.5"
+              className="btn-jusoor-outline px-3.5 py-2 text-[15px] inline-flex items-center gap-1.5"
             >
               <i className="bi bi-eye text-[#247BA0]" aria-hidden="true" />
               <span>ملف المركز العام</span>
             </Link>
             <Link
               to="/dashboard"
-              className="btn-jusoor-navy px-3 py-2 text-xs inline-flex items-center gap-1.5"
+              className="btn-jusoor-navy px-3.5 py-2 text-[15px] inline-flex items-center gap-1.5"
             >
               <i className="bi bi-arrow-return-right" aria-hidden="true" />
               <span>لوحتي الشخصية</span>
@@ -477,11 +483,11 @@ export function CenterDashboardPage() {
                     />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-bold text-[#102A43] truncate">
+                    <div className="text-[15px] font-bold text-[#102A43] truncate">
                       {activeCenter.name}
                     </div>
                     <div
-                      className={`text-[11px] font-semibold inline-flex items-center gap-1 ${
+                      className={`text-sm font-semibold inline-flex items-center gap-1 ${
                         activeCenter.verificationStatus === 'VERIFIED'
                           ? 'text-[#0F766E]'
                           : activeCenter.verificationStatus === 'REJECTED'
@@ -506,7 +512,7 @@ export function CenterDashboardPage() {
                   type="button"
                   onClick={() => setActiveTab(item.key)}
                   className={`jusoor-sidebar-nav-btn ${
-                    activeTab === item.key ? 'active' : ''
+                    activeTab === item.key ? 'is-active' : ''
                   }`}
                 >
                   <span className="inline-flex items-center gap-2">
@@ -514,7 +520,7 @@ export function CenterDashboardPage() {
                     <span>{item.label}</span>
                   </span>
                   {item.badge !== undefined && (
-                    <span className="font-mono-num text-xs opacity-80">
+                    <span className="font-mono-num text-sm opacity-80">
                       {item.badge}
                     </span>
                   )}
@@ -525,20 +531,23 @@ export function CenterDashboardPage() {
 
           {/* Mobile Tab Bar */}
           <div className="col-12 d-lg-none">
-            <div className="jusoor-card p-2 flex flex-wrap gap-1.5">
+            <div className="jusoor-tabs flex items-center gap-1 overflow-x-auto">
               {visibleNavItems.map((item) => (
                 <button
                   key={item.key}
                   type="button"
                   onClick={() => setActiveTab(item.key)}
-                  className={`px-3 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${
-                    activeTab === item.key
-                      ? 'bg-[#102A43] text-white'
-                      : 'text-[#64748B] hover:bg-[#F5F8FC]'
+                  className={`jusoor-tab-btn px-3.5 py-2 text-sm whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
+                    activeTab === item.key ? 'is-active' : ''
                   }`}
                 >
                   <i className={`bi ${item.icon}`} aria-hidden="true" />
                   <span>{item.label}</span>
+                  {item.badge !== undefined && (
+                    <span className="font-mono-num text-sm opacity-80">
+                      ({item.badge})
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
@@ -549,60 +558,68 @@ export function CenterDashboardPage() {
             {tabLoading && !overview ? (
               <LoadingSkeleton variant="detail" />
             ) : !selectedCenterId ? null : (
-              <>
-                {activeTab === 'overview' && overview && (
-                  <CenterOverviewTab
-                    overview={overview}
-                    onNavigateTab={(tab) => setActiveTab(tab)}
-                  />
-                )}
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={`${selectedCenterId}-${activeTab}`}
+                  initial={reducedMotion ? false : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={reducedMotion ? undefined : { opacity: 0, y: -4 }}
+                  transition={JUSOOR_TRANSITION.standard}
+                >
+                  {activeTab === 'overview' && overview && (
+                    <CenterOverviewTab
+                      overview={overview}
+                      onNavigateTab={(tab) => setActiveTab(tab)}
+                    />
+                  )}
 
-                {activeTab === 'teachers' && (
-                  <CenterTeachersTab
-                    centerId={selectedCenterId}
-                    teachers={teachers}
-                    taxonomy={taxonomy}
-                    curriculum={curriculum}
-                    onRefresh={() => loadCenterAllData(selectedCenterId)}
-                    onNotify={notify}
-                  />
-                )}
+                  {activeTab === 'teachers' && (
+                    <CenterTeachersTab
+                      centerId={selectedCenterId}
+                      teachers={teachers}
+                      taxonomy={taxonomy}
+                      curriculum={curriculum}
+                      onRefresh={() => loadCenterAllData(selectedCenterId)}
+                      onNotify={notify}
+                    />
+                  )}
 
-                {activeTab === 'students' && (
-                  <CenterStudentsTab
-                    centerId={selectedCenterId}
-                    students={students}
-                    courses={courses}
-                    stages={taxonomy.stages}
-                    curriculum={curriculum}
-                    onRefresh={(filters) =>
-                      loadCenterAllData(selectedCenterId, filters)
-                    }
-                    onNotify={notify}
-                  />
-                )}
+                  {activeTab === 'students' && (
+                    <CenterStudentsTab
+                      centerId={selectedCenterId}
+                      students={students}
+                      courses={courses}
+                      stages={taxonomy.stages}
+                      curriculum={curriculum}
+                      onRefresh={(filters) =>
+                        loadCenterAllData(selectedCenterId, filters)
+                      }
+                      onNotify={notify}
+                    />
+                  )}
 
-                {activeTab === 'courses' && (
-                  <CenterCoursesTab
-                    centerId={selectedCenterId}
-                    courses={courses}
-                    teachers={teachers}
-                    taxonomy={taxonomy}
-                    curriculum={curriculum}
-                    onRefresh={() => loadCenterAllData(selectedCenterId)}
-                    onNotify={notify}
-                  />
-                )}
+                  {activeTab === 'courses' && (
+                    <CenterCoursesTab
+                      centerId={selectedCenterId}
+                      courses={courses}
+                      teachers={teachers}
+                      taxonomy={taxonomy}
+                      curriculum={curriculum}
+                      onRefresh={() => loadCenterAllData(selectedCenterId)}
+                      onNotify={notify}
+                    />
+                  )}
 
-                {activeTab === 'settings' && settings && (
-                  <CenterSettingsTab
-                    centerId={selectedCenterId}
-                    settings={settings}
-                    onRefresh={() => loadCenterAllData(selectedCenterId)}
-                    onNotify={notify}
-                  />
-                )}
-              </>
+                  {activeTab === 'settings' && settings && (
+                    <CenterSettingsTab
+                      centerId={selectedCenterId}
+                      settings={settings}
+                      onRefresh={() => loadCenterAllData(selectedCenterId)}
+                      onNotify={notify}
+                    />
+                  )}
+                </motion.div>
+              </AnimatePresence>
             )}
           </div>
         </div>

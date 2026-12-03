@@ -33,6 +33,7 @@ import {
   refundPurchaseTx,
   releasePaymentEarningsTx,
 } from '../services/walletService.ts';
+import { buildInsufficientBalanceErrorPayload } from '../services/checkoutService.ts';
 
 const router = Router();
 
@@ -251,6 +252,7 @@ router.get('/bookings', requireAuth, async (req: AuthRequest, res) => {
 });
 
 router.post('/bookings', requireAuth, async (req: AuthRequest, res) => {
+  let requiredBookingPrice = 0;
   try {
     const schema = z.object({
       availabilityId: z.number().int().positive(),
@@ -334,6 +336,7 @@ router.post('/bookings', requireAuth, async (req: AuthRequest, res) => {
         .limit(1);
 
       const priceNum = pp ? Number(pp.hourlyRate) : 30;
+      requiredBookingPrice = priceNum;
 
       const [newBooking] = await tx
         .insert(bookings)
@@ -401,24 +404,36 @@ router.post('/bookings', requireAuth, async (req: AuthRequest, res) => {
   } catch (error: unknown) {
     if (error instanceof Error) {
       if (error.message === 'SLOT_UNAVAILABLE') {
-        return res
-          .status(409)
-          .json({ error: 'عذراً، هذا الموعد غير متاح أو تم حجزه للتو.' });
-      }
-      if (error.message === 'CANNOT_BOOK_SELF' || error.message === 'CANNOT_PURCHASE_SELF') {
-        return res.status(400).json({ error: 'لا يمكنك حجز موعد مع نفسك.' });
-      }
-      if (error.message === 'INSUFFICIENT_WALLET_BALANCE') {
-        return res.status(400).json({
-          error: 'الرصيد المتاح في محفظتك الافتراضية غير كافٍ لإتمام هذا الحجز.',
-          code: 'INSUFFICIENT_WALLET_BALANCE',
+        return res.status(409).json({
+          error: 'عذراً، هذا الموعد غير متاح أو تم حجزه للتو.',
+          code: 'SLOT_UNAVAILABLE',
         });
       }
+      if (error.message === 'CANNOT_BOOK_SELF' || error.message === 'CANNOT_PURCHASE_SELF') {
+        return res.status(400).json({
+          error: 'لا يمكنك حجز موعد مع نفسك.',
+          code: 'CANNOT_PURCHASE_SELF',
+        });
+      }
+      if (error.message === 'INSUFFICIENT_WALLET_BALANCE') {
+        const payload = await buildInsufficientBalanceErrorPayload(
+          req.authUser!.id,
+          requiredBookingPrice,
+          'الرصيد المتاح في محفظتك الافتراضية غير كافٍ لإتمام هذا الحجز.'
+        );
+        return res.status(400).json(payload);
+      }
       if (error.message === 'BUYER_WALLET_FROZEN') {
-        return res.status(403).json({ error: 'محفظتك الافتراضية مجمّدة حالياً.' });
+        return res.status(403).json({
+          error: 'محفظتك الافتراضية مجمّدة حالياً.',
+          code: 'BUYER_WALLET_FROZEN',
+        });
       }
       if (error.message === 'IDEMPOTENCY_KEY_CONFLICT') {
-        return res.status(409).json({ error: 'مفتاح منع التكرار مستخدم لعملية أخرى.' });
+        return res.status(409).json({
+          error: 'مفتاح منع التكرار مستخدم لعملية أخرى.',
+          code: 'IDEMPOTENCY_KEY_CONFLICT',
+        });
       }
     }
     console.error('Create booking error:', error);

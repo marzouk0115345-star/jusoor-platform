@@ -64,6 +64,7 @@ import {
   refundPurchaseTx,
   releasePaymentEarningsTx,
 } from '../services/walletService.ts';
+import { buildInsufficientBalanceErrorPayload } from '../services/checkoutService.ts';
 
 const router = Router();
 
@@ -1978,6 +1979,7 @@ router.post(
   '/teaching-sessions/:id/enroll',
   requireAuth,
   async (req: AuthRequest, res) => {
+    let requiredSessionPrice = 0;
     try {
       const sessionId = Number(req.params.id);
       if (!Number.isInteger(sessionId) || sessionId <= 0) {
@@ -2085,6 +2087,7 @@ router.post(
 
         let createdPayment: typeof payments.$inferSelect | null = null;
         const priceNum = Number(locked.price || 0);
+        requiredSessionPrice = priceNum;
         if (priceNum > 0) {
           const purchase = await executeServicePurchaseTx(tx, {
             buyerUserId: studentId,
@@ -2138,31 +2141,42 @@ router.post(
           return res.status(404).json({ error: 'الجلسة غير موجودة.' });
         }
         if (error.message === 'CANNOT_BOOK_SELF' || error.message === 'CANNOT_PURCHASE_SELF') {
-          return res
-            .status(400)
-            .json({ error: 'لا يمكنك تقديم طلب حجز لجلستك الخاصة.' });
+          return res.status(400).json({
+            error: 'لا يمكنك تقديم طلب حجز لجلستك الخاصة.',
+            code: 'CANNOT_PURCHASE_SELF',
+          });
         }
         if (error.message === 'DUPLICATE_REQUEST') {
           return res.status(409).json({
             error: 'لديك طلب حجز أو تسجيل نشط بالفعل في هذه الجلسة.',
+            code: 'ALREADY_ENROLLED',
           });
         }
         if (error.message === 'REGISTRATION_CLOSED') {
           return res.status(409).json({
             error: 'التسجيل مغلق لهذه الجلسة أو اكتمل عدد المقاعد المتاحة.',
+            code: 'REGISTRATION_CLOSED',
           });
         }
         if (error.message === 'INSUFFICIENT_WALLET_BALANCE') {
-          return res.status(400).json({
-            error: 'الرصيد المتاح في محفظتك الافتراضية غير كافٍ لحجز هذه الحصة.',
-            code: 'INSUFFICIENT_WALLET_BALANCE',
-          });
+          const payload = await buildInsufficientBalanceErrorPayload(
+            req.authUser!.id,
+            requiredSessionPrice,
+            'الرصيد المتاح في محفظتك الافتراضية غير كافٍ لحجز هذه الحصة.'
+          );
+          return res.status(400).json(payload);
         }
         if (error.message === 'BUYER_WALLET_FROZEN') {
-          return res.status(403).json({ error: 'محفظتك الافتراضية مجمّدة حالياً.' });
+          return res.status(403).json({
+            error: 'محفظتك الافتراضية مجمّدة حالياً.',
+            code: 'BUYER_WALLET_FROZEN',
+          });
         }
         if (error.message === 'IDEMPOTENCY_KEY_CONFLICT') {
-          return res.status(409).json({ error: 'مفتاح منع التكرار مستخدم لعملية أخرى.' });
+          return res.status(409).json({
+            error: 'مفتاح منع التكرار مستخدم لعملية أخرى.',
+            code: 'IDEMPOTENCY_KEY_CONFLICT',
+          });
         }
       }
       console.error('Session enroll error:', error);

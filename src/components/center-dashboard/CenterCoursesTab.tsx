@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   apiFetch,
   COURSE_ENROLLMENT_STATUS_LABELS_AR,
@@ -19,6 +20,11 @@ import {
   CourseLessonsEditor,
   createEmptyCourseLesson,
 } from '../courses/CourseLessonsEditor';
+import {
+  JUSOOR_TRANSITION,
+  StaggerGrid,
+  StaggerItem,
+} from '../ui/MotionPrimitives';
 
 interface TaxonomyLite {
   fields: Array<{ id: number; nameAr: string }>;
@@ -45,6 +51,7 @@ export function CenterCoursesTab({
   onRefresh,
   onNotify,
 }: CenterCoursesTabProps) {
+  const reducedMotion = useReducedMotion();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [modalOpen, setModalOpen] = useState(false);
@@ -318,13 +325,13 @@ export function CenterCoursesTab({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="بحث بعنوان الدورة أو اسم المعلّم..."
-            className="jusoor-input px-3 py-2 text-xs sm:text-sm flex-1 min-w-[200px]"
+            className="jusoor-input px-3.5 py-2.5 text-[15px] flex-1 min-w-[200px]"
           />
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             aria-label="تصفية حسب حالة الدورة"
-            className="jusoor-select px-3 py-2 text-xs sm:text-sm"
+            className="jusoor-select px-3.5 py-2.5 text-[15px]"
           >
             <option value="ALL">كل الدورات ({courses.length})</option>
             <option value="PUBLISHED">منشورة</option>
@@ -337,7 +344,7 @@ export function CenterCoursesTab({
         <button
           type="button"
           onClick={openCreateModal}
-          className="btn-jusoor-primary px-4 py-2 text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer"
+          className="btn-jusoor-primary px-4 py-2.5 text-[15px] inline-flex items-center gap-1.5 cursor-pointer"
         >
           <i className="bi bi-plus-circle" aria-hidden="true" />
           <span>إنشاء دورة جديدة</span>
@@ -353,30 +360,30 @@ export function CenterCoursesTab({
             <button
               type="button"
               onClick={openCreateModal}
-              className="btn-jusoor-primary px-4 py-2 text-xs cursor-pointer"
+              className="btn-jusoor-primary px-4 py-2.5 text-[15px] cursor-pointer"
             >
               + إنشاء أول دورة
             </button>
           }
         />
       ) : (
-        <div className="row g-4">
+        <StaggerGrid className="row g-4">
           {filteredCourses.map((c) => (
-            <div key={c.id} className="col-12 col-md-6 col-xl-4">
-              <article className="jusoor-card overflow-hidden flex flex-col h-full">
+            <StaggerItem key={c.id} className="col-12 col-md-6 col-xl-4">
+              <article className="jusoor-card jusoor-card-interactive group overflow-hidden flex flex-col h-full">
                 <div className="aspect-[16/10] bg-[#EEF4FA] relative overflow-hidden">
                   <SafeImage
                     src={c.thumbnailUrl}
                     alt={c.title}
                     fallbackTitle={c.title}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-cover jusoor-media-zoom"
                   />
                   <div className="absolute top-2.5 start-2.5 flex items-center gap-1.5">
-                    <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-white/95 text-[#102A43] shadow-xs">
+                    <span className="px-2.5 py-1 rounded-md text-sm font-bold bg-white/95 text-[#102A43] shadow-xs">
                       {COURSE_STATUS_LABELS_AR[c.status] || c.status}
                     </span>
                     <span
-                      className={`px-2 py-0.5 rounded-md text-[11px] font-bold shadow-xs ${
+                      className={`px-2.5 py-1 rounded-md text-sm font-bold shadow-xs ${
                         c.enrollmentStatus === 'OPEN'
                           ? 'bg-[#0F766E] text-white'
                           : 'bg-[#B45309] text-white'
@@ -388,9 +395,9 @@ export function CenterCoursesTab({
                   </div>
                 </div>
 
-                <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-                  <div className="space-y-1.5">
-                    <div className="text-[11px] text-[#64748B] flex flex-wrap items-center gap-1.5">
+                <div className="p-5 flex-1 flex flex-col justify-between gap-3.5">
+                  <div className="space-y-2">
+                    <div className="text-sm text-[#64748B] flex flex-wrap items-center gap-1.5">
                       <span>{c.fieldNameAr}</span>
                       <span>·</span>
                       <span>{LEVEL_LABELS_AR[c.level] || c.level}</span>
@@ -401,27 +408,27 @@ export function CenterCoursesTab({
                         </>
                       )}
                     </div>
-                    <h3 className="font-display text-base font-bold text-[#102A43] m-0 leading-snug">
+                    <h3 className="jusoor-card-title text-[#102A43] m-0">
                       {c.title}
                     </h3>
-                    <p className="text-xs text-[#64748B] m-0 line-clamp-2">
+                    <p className="text-[15px] text-[#64748B] m-0 line-clamp-2 leading-relaxed">
                       {c.subtitle}
                     </p>
                   </div>
 
                   <div className="space-y-2.5 pt-3 border-t border-[#EDF2F7]">
-                    <div className="flex items-center justify-between text-xs">
+                    <div className="flex items-center justify-between text-sm">
                       <span className="text-[#172B4D] font-semibold">
                         المعلّم: {c.instructorName}
                       </span>
-                      <span className="font-mono-num font-bold text-[#0F766E]">
+                      <span className="font-mono-num font-bold text-[#0F766E] text-[15px]">
                         {Number(c.price) === 0
                           ? 'مجانية'
                           : `${c.price} ${c.currency}`}
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between text-[11px] text-[#64748B]">
+                    <div className="flex items-center justify-between text-sm text-[#64748B]">
                       <span className="font-mono-num">
                         الطلاب: {c.enrollmentsCount}
                         {c.maxStudents ? ` / ${c.maxStudents}` : ''} · {c.lessonsCount} دروس
@@ -435,13 +442,13 @@ export function CenterCoursesTab({
                       <button
                         type="button"
                         onClick={() => openEditModal(c)}
-                        className="btn-jusoor-primary flex-1 py-1.5 text-xs cursor-pointer"
+                        className="btn-jusoor-primary flex-1 py-2 text-[15px] cursor-pointer"
                       >
                         تعديل الدورة والغلاف
                       </button>
                       <Link
                         to={`/courses/${c.id}`}
-                        className="btn-jusoor-outline px-3 py-1.5 text-xs"
+                        className="btn-jusoor-outline px-3.5 py-2 text-[15px]"
                       >
                         معاينة
                       </Link>
@@ -449,21 +456,35 @@ export function CenterCoursesTab({
                   </div>
                 </div>
               </article>
-            </div>
+            </StaggerItem>
           ))}
-        </div>
+        </StaggerGrid>
       )}
 
       {/* Create / Edit Course Modal */}
-      {modalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-[#102A43]/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="jusoor-card w-full max-w-4xl p-4 sm:p-6 my-auto max-h-[92vh] overflow-y-auto space-y-4">
+      <AnimatePresence>
+        {modalOpen && (
+          <motion.div
+            className="fixed inset-0 z-50 bg-[#102A43]/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+            initial={reducedMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={reducedMotion ? undefined : { opacity: 0 }}
+            transition={JUSOOR_TRANSITION.fast}
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) setModalOpen(false);
+            }}
+          >
+            <motion.div
+              className="jusoor-card w-full max-w-4xl p-4 sm:p-6 my-auto max-h-[92vh] overflow-y-auto space-y-4 shadow-xl"
+              initial={reducedMotion ? false : { opacity: 0, scale: 0.97, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={reducedMotion ? undefined : { opacity: 0, scale: 0.98, y: 6 }}
+              transition={JUSOOR_TRANSITION.standard}
+            >
             <div className="flex items-center justify-between pb-3 border-b border-[#DCE5F0]">
-              <h3 className="font-display text-lg font-bold text-[#102A43] m-0">
+              <h3 className="jusoor-card-title text-[#102A43] m-0">
                 {editingCourse
                   ? `تعديل الدورة: ${editingCourse.title}`
                   : 'إنشاء دورة تدريبية جديدة بالمركز'}
@@ -472,7 +493,7 @@ export function CenterCoursesTab({
                 type="button"
                 onClick={() => setModalOpen(false)}
                 aria-label="إغلاق"
-                className="w-8 h-8 rounded-lg text-[#64748B] hover:bg-[#EEF4FA] inline-flex items-center justify-center cursor-pointer"
+                className="w-9 h-9 rounded-lg text-[#64748B] hover:bg-[#EEF4FA] inline-flex items-center justify-center cursor-pointer"
               >
                 <i className="bi bi-x-lg" aria-hidden="true" />
               </button>
@@ -509,7 +530,7 @@ export function CenterCoursesTab({
               {/* Basic Details */}
               <div className="row g-3">
                 <div className="col-12 col-md-8">
-                  <label className="block text-xs font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     عنوان الدورة
                   </label>
                   <input
@@ -519,18 +540,18 @@ export function CenterCoursesTab({
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="مثال: المراجعة النهائية في الفيزياء — الصف الثالث الثانوي"
-                    className="jusoor-input w-full px-3 py-2 text-sm"
+                    className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                   />
                 </div>
                 <div className="col-12 col-md-4">
-                  <label className="block text-xs font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     المعلّم المسؤول (من كادر المركز النشط)
                   </label>
                   <select
                     required
                     value={instructorUserId}
                     onChange={(e) => setInstructorUserId(e.target.value)}
-                    className="jusoor-select w-full px-3 py-2 text-sm"
+                    className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                   >
                     <option value="">اختر المعلّم</option>
                     {activeEligibleTeachers.map((t) => (
@@ -542,7 +563,7 @@ export function CenterCoursesTab({
                 </div>
 
                 <div className="col-12 col-md-6">
-                  <label className="block text-xs font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     العنوان الفرعي المختصر (اختياري)
                   </label>
                   <input
@@ -550,12 +571,12 @@ export function CenterCoursesTab({
                     value={subtitle}
                     onChange={(e) => setSubtitle(e.target.value)}
                     placeholder="وصف موجز يظهر في بطاقة الدورة العامة"
-                    className="jusoor-input w-full px-3 py-2 text-sm"
+                    className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                   />
                 </div>
 
                 <div className="col-12 col-md-6">
-                  <label className="block text-xs font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     الفئة المستهدفة (اختياري)
                   </label>
                   <input
@@ -563,12 +584,12 @@ export function CenterCoursesTab({
                     value={targetAudience}
                     onChange={(e) => setTargetAudience(e.target.value)}
                     placeholder="مثال: طلاب الثانوية، المبتدئون في البرمجة"
-                    className="jusoor-input w-full px-3 py-2 text-sm"
+                    className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                   />
                 </div>
 
                 <div className="col-12">
-                  <label className="block text-xs font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     الوصف التفصيلي والأهداف التعليمية
                   </label>
                   <textarea
@@ -577,13 +598,13 @@ export function CenterCoursesTab({
                     rows={3}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    className="jusoor-textarea w-full px-3 py-2 text-sm"
+                    className="jusoor-textarea w-full px-3.5 py-2.5 text-[15px]"
                   />
                 </div>
 
                 {/* Manual Field Entry & Curriculum Cascade */}
                 <div className="col-12 col-sm-6 col-md-4">
-                  <label className="block text-xs font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     المجال / التخصص (كتابة يدوية) *
                   </label>
                   <input
@@ -592,18 +613,18 @@ export function CenterCoursesTab({
                     value={customFieldName}
                     onChange={(e) => setCustomFieldName(e.target.value)}
                     placeholder="مثال: الأمن السيبراني، الفيزياء، تطوير الويب"
-                    className="jusoor-input w-full px-3 py-2 text-sm"
+                    className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                   />
                 </div>
 
                 <div className="col-12 col-sm-6 col-md-4">
-                  <label className="block text-xs font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     المادة الدراسية
                   </label>
                   <select
                     value={subjectId}
                     onChange={(e) => setSubjectId(e.target.value)}
-                    className="jusoor-select w-full px-3 py-2 text-sm"
+                    className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                   >
                     <option value="">عام / غير محدد</option>
                     {taxonomy.subjects.map((s) => (
@@ -615,7 +636,7 @@ export function CenterCoursesTab({
                 </div>
 
                 <div className="col-12 col-sm-6 col-md-4">
-                  <label className="block text-xs font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     المرحلة التعليمية
                   </label>
                   <select
@@ -627,7 +648,7 @@ export function CenterCoursesTab({
                       setDivisionId('');
                       setPathwayId('');
                     }}
-                    className="jusoor-select w-full px-3 py-2 text-sm"
+                    className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                   >
                     <option value="">كل المراحل</option>
                     {taxonomy.stages.map((st) => (
@@ -639,7 +660,7 @@ export function CenterCoursesTab({
                 </div>
 
                 <div className="col-12 col-sm-6 col-md-4">
-                  <label className="block text-xs font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     النظام التعليمي
                   </label>
                   <select
@@ -650,7 +671,7 @@ export function CenterCoursesTab({
                       setDivisionId('');
                       setPathwayId('');
                     }}
-                    className="jusoor-select w-full px-3 py-2 text-sm"
+                    className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                   >
                     <option value="">عام</option>
                     {systemsForStage.map((sys) => (
@@ -662,7 +683,7 @@ export function CenterCoursesTab({
                 </div>
 
                 <div className="col-12 col-sm-6 col-md-4">
-                  <label className="block text-xs font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     الصف الدراسي
                   </label>
                   <select
@@ -672,7 +693,7 @@ export function CenterCoursesTab({
                       setDivisionId('');
                       setPathwayId('');
                     }}
-                    className="jusoor-select w-full px-3 py-2 text-sm"
+                    className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                   >
                     <option value="">غير محدد</option>
                     {gradesForSystem.map((g) => (
@@ -685,13 +706,13 @@ export function CenterCoursesTab({
 
                 {divisionsForGrade.length > 0 && (
                   <div className="col-12 col-sm-6 col-md-4">
-                    <label className="block text-xs font-bold text-[#102A43] mb-1">
+                    <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                       الشعبة (الثانوية العامة)
                     </label>
                     <select
                       value={divisionId}
                       onChange={(e) => setDivisionId(e.target.value)}
-                      className="jusoor-select w-full px-3 py-2 text-sm"
+                      className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                     >
                       <option value="">اختر الشعبة</option>
                       {divisionsForGrade.map((d) => (
@@ -705,13 +726,13 @@ export function CenterCoursesTab({
 
                 {pathwaysForGrade.length > 0 && (
                   <div className="col-12 col-sm-6 col-md-4">
-                    <label className="block text-xs font-bold text-[#102A43] mb-1">
+                    <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                       المسار (البكالوريا المصرية)
                     </label>
                     <select
                       value={pathwayId}
                       onChange={(e) => setPathwayId(e.target.value)}
-                      className="jusoor-select w-full px-3 py-2 text-sm"
+                      className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                     >
                       <option value="">اختر المسار</option>
                       {pathwaysForGrade.map((p) => (
@@ -725,7 +746,7 @@ export function CenterCoursesTab({
 
                 {/* Pricing, Capacity, Status */}
                 <div className="col-6 col-md-2">
-                  <label className="block text-xs font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     السعر
                   </label>
                   <input
@@ -734,18 +755,18 @@ export function CenterCoursesTab({
                     step="0.01"
                     value={price}
                     onChange={(e) => setPrice(e.target.value)}
-                    className="jusoor-input w-full px-3 py-2 text-sm"
+                    className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                   />
                 </div>
 
                 <div className="col-6 col-md-2">
-                  <label className="block text-xs font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     العملة
                   </label>
                   <select
                     value={currency}
                     onChange={(e) => setCurrency(e.target.value)}
-                    className="jusoor-select w-full px-3 py-2 text-sm"
+                    className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                   >
                     <option value="EGP">EGP</option>
                     <option value="SAR">SAR</option>
@@ -754,7 +775,7 @@ export function CenterCoursesTab({
                 </div>
 
                 <div className="col-6 col-md-2">
-                  <label className="block text-xs font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     الحد الأقصى للطلاب
                   </label>
                   <input
@@ -764,12 +785,12 @@ export function CenterCoursesTab({
                     value={maxStudents}
                     onChange={(e) => setMaxStudents(e.target.value)}
                     placeholder="غير محدود"
-                    className="jusoor-input w-full px-3 py-2 text-sm"
+                    className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                   />
                 </div>
 
                 <div className="col-6 col-md-2">
-                  <label className="block text-xs font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     المستوى
                   </label>
                   <select
@@ -779,7 +800,7 @@ export function CenterCoursesTab({
                         e.target.value as 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED'
                       )
                     }
-                    className="jusoor-select w-full px-3 py-2 text-sm"
+                    className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                   >
                     <option value="BEGINNER">مبتدئ</option>
                     <option value="INTERMEDIATE">متوسط</option>
@@ -788,7 +809,7 @@ export function CenterCoursesTab({
                 </div>
 
                 <div className="col-6 col-md-2">
-                  <label className="block text-xs font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     حالة النشر
                   </label>
                   <select
@@ -798,7 +819,7 @@ export function CenterCoursesTab({
                         e.target.value as 'DRAFT' | 'PUBLISHED' | 'PAUSED' | 'CLOSED'
                       )
                     }
-                    className="jusoor-select w-full px-3 py-2 text-sm"
+                    className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                   >
                     <option value="PUBLISHED">منشورة</option>
                     <option value="DRAFT">مسودة</option>
@@ -808,7 +829,7 @@ export function CenterCoursesTab({
                 </div>
 
                 <div className="col-6 col-md-2">
-                  <label className="block text-xs font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     حالة التسجيل
                   </label>
                   <select
@@ -818,7 +839,7 @@ export function CenterCoursesTab({
                         e.target.value as 'OPEN' | 'PAUSED' | 'CLOSED'
                       )
                     }
-                    className="jusoor-select w-full px-3 py-2 text-sm"
+                    className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                   >
                     <option value="OPEN">مفتوح</option>
                     <option value="PAUSED">متوقف</option>
@@ -835,11 +856,11 @@ export function CenterCoursesTab({
                 sectionError={lessonsSectionError}
               />
 
-              <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#DCE5F0]">
+              <div className="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-[#DCE5F0]">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="btn-jusoor-outline px-4 py-2 text-xs cursor-pointer"
+                  className="btn-jusoor-outline px-4 py-2 text-[15px] cursor-pointer"
                 >
                   إلغاء
                 </button>
@@ -847,7 +868,7 @@ export function CenterCoursesTab({
                   type="button"
                   disabled={saving}
                   onClick={() => void submitWithStatus('DRAFT')}
-                  className="btn-jusoor-outline px-4 py-2 text-xs cursor-pointer disabled:opacity-60"
+                  className="btn-jusoor-outline px-4 py-2 text-[15px] cursor-pointer disabled:opacity-60"
                 >
                   {saving ? 'جارٍ الحفظ...' : 'حفظ كمسودة'}
                 </button>
@@ -855,7 +876,7 @@ export function CenterCoursesTab({
                   type="button"
                   disabled={saving}
                   onClick={() => void submitWithStatus('PUBLISHED')}
-                  className="btn-jusoor-primary px-5 py-2 text-xs cursor-pointer disabled:opacity-60"
+                  className="btn-jusoor-primary px-5 py-2 text-[15px] cursor-pointer disabled:opacity-60"
                 >
                   {saving
                     ? 'جارٍ الحفظ...'
@@ -865,9 +886,10 @@ export function CenterCoursesTab({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

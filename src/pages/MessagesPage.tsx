@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   apiFetch,
   deleteEmptyMessage,
@@ -13,6 +14,7 @@ import {
   type ResolvedNotificationItem,
 } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { PageHeader } from '../components/ui/PageHeader';
 import { EmptyState } from '../components/ui/EmptyState';
 import { StateBanner } from '../components/ui/StateBanner';
@@ -26,11 +28,14 @@ import {
   type StagedMessageFile,
 } from '../components/messaging/MessageComposer';
 import { NotificationCardList } from '../components/notifications/NotificationCardList';
+import { JUSOOR_TRANSITION } from '../components/ui/MotionPrimitives';
 
 export function MessagesPage() {
   const { conversationId: routeConvId } = useParams<{ conversationId?: string }>();
   const navigate = useNavigate();
   const { user, openAuthModal, locale } = useAuth();
+  const { showToast } = useToast();
+  const reducedMotion = useReducedMotion();
   const isAr = locale === 'ar';
 
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
@@ -311,9 +316,9 @@ export function MessagesPage() {
       await loadMessages(activeConvId);
       await loadConversations();
     } catch (err) {
-      setComposerError(
-        err instanceof Error ? err.message : 'تعذر إرسال الرسالة.'
-      );
+      const msg = err instanceof Error ? err.message : 'تعذر إرسال الرسالة.';
+      setComposerError(msg);
+      showToast('error', msg);
     } finally {
       setSending(false);
     }
@@ -430,12 +435,12 @@ export function MessagesPage() {
           {/* Conversations List */}
           <div className="col-12 col-lg-3">
             <div className="jusoor-card p-3.5 space-y-3 h-full">
-              <h2 className="font-display text-sm font-bold text-[#102A43] flex items-center gap-2 pb-2.5 border-b border-[#DCE5F0] m-0">
+              <h2 className="jusoor-card-title flex items-center gap-2 pb-2.5 border-b border-[#DCE5F0] m-0">
                 <i className="bi bi-chat-left-text text-[#247BA0]" aria-hidden="true" />
                 <span>المحادثات ({conversations.length})</span>
               </h2>
               {conversations.length === 0 ? (
-                <p className="text-xs text-[#64748B] py-4 m-0">
+                <p className="text-sm text-[#64748B] py-4 m-0">
                   لا توجد محادثات بعد. يمكنك بدء محادثة مباشرة من أي مهمة أو حجز جلسة.
                 </p>
               ) : (
@@ -467,20 +472,20 @@ export function MessagesPage() {
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <div className="text-xs font-bold text-[#102A43] truncate">
+                          <div className="text-[15px] font-bold text-[#102A43] truncate">
                             {conv.subject}
                           </div>
                           {unread > 0 && (
-                            <span className="px-1.5 py-0.5 rounded-full bg-[#0F766E] text-white text-[10px] font-mono-num font-bold shrink-0">
+                            <span className="px-2 py-0.5 rounded-full bg-[#0F766E] text-white text-sm font-mono-num font-bold shrink-0">
                               {unread}
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] text-[#64748B] truncate mt-0.5">
+                        <div className="text-sm text-[#64748B] truncate mt-0.5">
                           {conv.members.map((m) => m.fullName).join(' · ')}
                         </div>
                         {previewText && (
-                          <div className="text-[11px] text-[#475569] truncate mt-1">
+                          <div className="text-sm text-[#475569] truncate mt-1">
                             {previewText}
                           </div>
                         )}
@@ -498,10 +503,10 @@ export function MessagesPage() {
               {headerConv ? (
                 <div className="pb-3 mb-3 border-b border-[#DCE5F0] flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <h2 className="font-display text-sm sm:text-base font-bold text-[#102A43] m-0 truncate">
+                    <h2 className="jusoor-card-title m-0 truncate">
                       {headerConv.subject}
                     </h2>
-                    <div className="text-xs text-[#64748B] truncate">
+                    <div className="text-sm text-[#64748B] truncate">
                       الأطراف:{' '}
                       {headerConv.members.map((m) => m.fullName).join(' · ')}
                     </div>
@@ -510,7 +515,7 @@ export function MessagesPage() {
                     {headerConv.taskId && (
                       <Link
                         to={`/tasks/${headerConv.taskId}`}
-                        className="btn-jusoor-outline px-3 py-1.5 text-xs inline-flex items-center gap-1.5"
+                        className="btn-jusoor-outline px-3 py-1.5 text-[15px] inline-flex items-center gap-1.5"
                       >
                         <i className="bi bi-briefcase text-[#0F766E]" aria-hidden="true" />
                         <span>
@@ -524,7 +529,7 @@ export function MessagesPage() {
                     {headerConv.bookingId && (
                       <Link
                         to={`/providers?focus=bookings&bookingId=${headerConv.bookingId}`}
-                        className="btn-jusoor-outline px-3 py-1.5 text-xs inline-flex items-center gap-1.5"
+                        className="btn-jusoor-outline px-3 py-1.5 text-[15px] inline-flex items-center gap-1.5"
                       >
                         <i className="bi bi-calendar-check text-[#247BA0]" aria-hidden="true" />
                         <span>تفاصيل الحجز</span>
@@ -539,58 +544,62 @@ export function MessagesPage() {
                   <StateBanner variant="error" message={threadError} />
                 </div>
               ) : (
-                <div
+                <motion.div
+                  key={activeConvId ?? 'none'}
+                  initial={reducedMotion ? false : { opacity: 0.4 }}
+                  animate={{ opacity: 1 }}
+                  transition={JUSOOR_TRANSITION.fast}
                   data-testid="messages-thread-container"
                   className="space-y-3 overflow-y-auto max-h-[420px] flex-1 pe-1"
                 >
-                  {!activeConvId ? (
-                    <div className="py-16 text-center space-y-2">
-                      <i
-                        className="bi bi-chat-square-dots text-2xl text-[#64748B]"
-                        aria-hidden="true"
-                      />
-                      <p className="text-sm text-[#64748B] m-0">
-                        اختر محادثة لعرض الرسائل
-                      </p>
-                    </div>
-                  ) : messages.length === 0 ? (
-                    <div className="py-16 text-center space-y-2">
-                      <i
-                        className="bi bi-chat-dots text-2xl text-[#0F766E]"
-                        aria-hidden="true"
-                      />
-                      <p className="text-sm text-[#64748B] m-0">
-                        المحادثة جاهزة. أرسل رسالتك الأولى أو أرفق ملفات وصوراً الآن.
-                      </p>
-                    </div>
-                  ) : (
-                    messages.map((m) => {
-                      const mine = m.senderUserId === user.id;
-                      const tokens = tokenizeMessageTextWithLinks(m.body);
-                      const linkPreviews = extractSafeUrlsFromText(m.body).slice(0, 2);
-                      const atts = m.attachments || [];
+                    {!activeConvId ? (
+                      <div className="py-16 text-center space-y-2">
+                        <i
+                          className="bi bi-chat-square-dots text-2xl text-[#64748B]"
+                          aria-hidden="true"
+                        />
+                        <p className="text-[15px] text-[#64748B] m-0">
+                          اختر محادثة لعرض الرسائل
+                        </p>
+                      </div>
+                    ) : messages.length === 0 ? (
+                      <div className="py-16 text-center space-y-2">
+                        <i
+                          className="bi bi-chat-dots text-2xl text-[#0F766E]"
+                          aria-hidden="true"
+                        />
+                        <p className="text-[15px] text-[#64748B] m-0">
+                          المحادثة جاهزة. أرسل رسالتك الأولى أو أرفق ملفات وصوراً الآن.
+                        </p>
+                      </div>
+                    ) : (
+                      messages.map((m) => {
+                        const mine = m.senderUserId === user.id;
+                        const tokens = tokenizeMessageTextWithLinks(m.body);
+                        const linkPreviews = extractSafeUrlsFromText(m.body).slice(0, 2);
+                        const atts = m.attachments || [];
 
-                      return (
-                        <div
-                          key={m.id}
-                          data-testid={`chat-message-${m.id}`}
-                          className={`p-3 rounded-2xl text-sm max-w-[88%] space-y-2 ${
-                            mine
-                              ? 'bg-[#102A43] text-white ms-auto'
-                              : 'bg-[#EEF4FA] text-[#172B4D] me-auto'
-                          }`}
-                        >
+                        return (
+                          <div
+                            key={m.id}
+                            data-testid={`chat-message-${m.id}`}
+                            className={`p-3.5 rounded-2xl text-[15px] max-w-[88%] space-y-2 ${
+                              mine
+                                ? 'bg-[#102A43] text-white ms-auto'
+                                : 'bg-[#EAF4F8] text-[#172B4D] me-auto'
+                            }`}
+                          >
                           <div className="flex items-center justify-between gap-3">
                             <span
-                              className={`text-[11px] font-semibold ${
+                              className={`text-sm font-semibold ${
                                 mine ? 'text-[#A7F3D0]' : 'text-[#64748B]'
                               }`}
                             >
                               {m.senderName}
                             </span>
                             <span
-                              className={`text-[10px] font-mono-num ${
-                                mine ? 'text-white/70' : 'text-[#64748B]'
+                              className={`text-sm font-mono-num ${
+                                mine ? 'text-white/80' : 'text-[#64748B]'
                               }`}
                             >
                               {new Date(m.createdAt).toLocaleTimeString('ar-EG', {
@@ -638,16 +647,16 @@ export function MessagesPage() {
                                   className="block rounded-xl border border-[#DCE5F0] bg-white text-[#102A43] px-3 py-2 hover:bg-[#F8FBFF] transition-colors"
                                 >
                                   <div className="flex items-center justify-between gap-2">
-                                    <span className="text-xs font-bold text-[#0F766E] inline-flex items-center gap-1.5 truncate">
-                                      <i className="bi bi-link-45deg text-sm" aria-hidden="true" />
+                                    <span className="text-sm font-bold text-[#0F766E] inline-flex items-center gap-1.5 truncate">
+                                      <i className="bi bi-link-45deg text-base" aria-hidden="true" />
                                       <span>{lp.domain}</span>
                                     </span>
                                     <i
-                                      className="bi bi-box-arrow-up-left text-[11px] text-[#64748B] shrink-0"
+                                      className="bi bi-box-arrow-up-left text-sm text-[#64748B] shrink-0"
                                       aria-hidden="true"
                                     />
                                   </div>
-                                  <div className="text-[11px] text-[#64748B] truncate font-mono-num">
+                                  <div className="text-sm text-[#64748B] truncate font-mono-num">
                                     {lp.url}
                                   </div>
                                 </a>
@@ -674,7 +683,7 @@ export function MessagesPage() {
                     })
                   )}
                   <div ref={messagesEndRef} />
-                </div>
+                </motion.div>
               )}
 
               {activeConvId && !threadError && (
@@ -697,7 +706,7 @@ export function MessagesPage() {
           {/* Notifications Panel */}
           <div className="col-12 col-lg-3">
             <div className="jusoor-card p-3.5 space-y-3 h-full">
-              <h2 className="font-display text-sm font-bold text-[#102A43] flex items-center gap-2 pb-2.5 border-b border-[#DCE5F0] m-0">
+              <h2 className="jusoor-card-title flex items-center gap-2 pb-2.5 border-b border-[#DCE5F0] m-0">
                 <i className="bi bi-bell text-[#247BA0]" aria-hidden="true" />
                 <span>الإشعارات ({notifications.length})</span>
               </h2>

@@ -51,6 +51,7 @@ import {
   refundPurchaseTx,
   releasePaymentEarningsTx,
 } from '../services/walletService.ts';
+import { buildInsufficientBalanceErrorPayload } from '../services/checkoutService.ts';
 import { canRefundBeforeExecution } from '../../lib/walletDomain.ts';
 
 const router = Router();
@@ -1324,20 +1325,44 @@ router.post(
     } catch (error: unknown) {
       const code = error instanceof Error ? error.message : '';
       if (code === 'CONFLICT_ALREADY_ACCEPTED') {
-        return res
-          .status(409)
-          .json({ error: 'تم قبول عرض مسبقاً لهذه المهمة.' });
-      }
-      if (code === 'INSUFFICIENT_WALLET_BALANCE') {
-        return res.status(400).json({
-          error: 'رصيدك الافتراضي المتاح غير كافٍ لقبول هذا العرض وحجز قيمته في الضمان.',
+        return res.status(409).json({
+          error: 'تم قبول عرض مسبقاً لهذه المهمة.',
+          code: 'CONFLICT_ALREADY_ACCEPTED',
         });
       }
+      if (code === 'INSUFFICIENT_WALLET_BALANCE') {
+        const offerIdNum = Number(req.params.offerId);
+        const [offerInfo] = Number.isInteger(offerIdNum) && offerIdNum > 0
+          ? await db
+              .select({ proposedPrice: taskOffers.proposedPrice })
+              .from(taskOffers)
+              .where(eq(taskOffers.id, offerIdNum))
+              .limit(1)
+          : [null];
+        const payload = await buildInsufficientBalanceErrorPayload(
+          req.authUser!.id,
+          Number(offerInfo?.proposedPrice || 0),
+          'رصيدك الافتراضي المتاح غير كافٍ لقبول هذا العرض وحجز قيمته في الضمان.'
+        );
+        return res.status(400).json(payload);
+      }
       if (code === 'CANNOT_PURCHASE_SELF') {
-        return res.status(400).json({ error: 'لا يمكنك قبول عرض من نفسك.' });
+        return res.status(400).json({
+          error: 'لا يمكنك قبول عرض من نفسك.',
+          code: 'CANNOT_PURCHASE_SELF',
+        });
       }
       if (code === 'BUYER_WALLET_FROZEN') {
-        return res.status(403).json({ error: 'محفظتك الافتراضية مجمدة مؤقتاً.' });
+        return res.status(403).json({
+          error: 'محفظتك الافتراضية مجمدة مؤقتاً.',
+          code: 'BUYER_WALLET_FROZEN',
+        });
+      }
+      if (code === 'IDEMPOTENCY_KEY_CONFLICT') {
+        return res.status(409).json({
+          error: 'مفتاح عدم التكرار مستخدم لمعاملة أخرى.',
+          code: 'IDEMPOTENCY_KEY_CONFLICT',
+        });
       }
       console.error('Accept offer error:', error);
       res.status(500).json({ error: 'تعذر قبول العرض.' });

@@ -289,7 +289,7 @@ export function CenterSettingsTab({
             key={t.key}
             type="button"
             onClick={() => setSubTab(t.key)}
-            className={`px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+            className={`px-3.5 py-2 rounded-lg text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
               subTab === t.key
                 ? 'bg-[#102A43] text-white'
                 : 'text-[#64748B] hover:bg-[#F5F8FC] hover:text-[#102A43]'
@@ -334,18 +334,18 @@ export function CenterSettingsTab({
         >
           {/* Verification Status Read-Only Notice */}
           <div className="jusoor-subcard p-3.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs">
+            <div className="flex items-center gap-2 text-sm">
               <i
                 className={`bi ${
                   settings.center.verificationStatus === 'VERIFIED'
                     ? 'bi-patch-check-fill text-[#0F766E]'
                     : 'bi-shield-check text-[#B45309]'
-                } text-base`}
+                } text-lg`}
                 aria-hidden="true"
               />
               <span className="font-bold text-[#102A43]">حالة توثيق المركز:</span>
               <span
-                className={`font-bold px-2.5 py-0.5 rounded-md border ${
+                className={`font-bold px-2.5 py-1 rounded-md border text-sm ${
                   settings.center.verificationStatus === 'VERIFIED'
                     ? 'bg-[#E8F8F5] text-[#0F766E] border-[#B2EAE0]'
                     : settings.center.verificationStatus === 'REJECTED'
@@ -356,7 +356,7 @@ export function CenterSettingsTab({
                 {getCenterVerificationLabelAr(settings.center.verificationStatus)}
               </span>
             </div>
-            <span className="text-[11px] text-[#64748B]">
+            <span className="text-sm text-[#64748B]">
               تتم مراجعة واعتماد التوثيق بواسطة إدارة المنصة فقط
             </span>
           </div>
@@ -412,7 +412,7 @@ export function CenterSettingsTab({
 
           <div className="row g-3">
             <div className="col-12 col-md-6">
-              <label className="block text-xs font-bold text-[#102A43] mb-1">
+              <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                 اسم المركز التعليمي
               </label>
               <input
@@ -421,11 +421,11 @@ export function CenterSettingsTab({
                 minLength={3}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="jusoor-input w-full px-3 py-2 text-sm"
+                className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
               />
             </div>
             <div className="col-12 col-md-3">
-              <label className="block text-xs font-bold text-[#102A43] mb-1">
+              <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                 الدولة
               </label>
               <input
@@ -433,11 +433,11 @@ export function CenterSettingsTab({
                 required
                 value={country}
                 onChange={(e) => setCountry(e.target.value)}
-                className="jusoor-input w-full px-3 py-2 text-sm"
+                className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
               />
             </div>
             <div className="col-12 col-md-3">
-              <label className="block text-xs font-bold text-[#102A43] mb-1">
+              <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                 المحافظة / المنطقة
               </label>
               <input
@@ -445,11 +445,11 @@ export function CenterSettingsTab({
                 value={governorate}
                 onChange={(e) => setGovernorate(e.target.value)}
                 placeholder="مثال: القاهرة"
-                className="jusoor-input w-full px-3 py-2 text-sm"
+                className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
               />
             </div>
             <div className="col-12">
-              <label className="block text-xs font-bold text-[#102A43] mb-1">
+              <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                 الوصف التعريفي
               </label>
               <textarea
@@ -458,13 +458,13 @@ export function CenterSettingsTab({
                 minLength={10}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="jusoor-textarea w-full px-3 py-2 text-sm"
+                className="jusoor-textarea w-full px-3.5 py-2.5 text-[15px]"
               />
             </div>
 
             {/* Structured Address Section */}
             <div className="col-12 col-md-4">
-              <label className="block text-xs font-bold text-[#102A43] mb-1">
+              <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                 المدينة / الحي
               </label>
               <input
@@ -472,11 +472,11 @@ export function CenterSettingsTab({
                 required
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
-                className="jusoor-input w-full px-3 py-2 text-sm"
+                className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
               />
             </div>
             <div className="col-12 col-md-4">
-              <label className="block text-xs font-bold text-[#102A43] mb-1">
+              <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                 الشارع
               </label>
               <input
@@ -484,11 +484,11 @@ export function CenterSettingsTab({
                 value={street}
                 onChange={(e) => setStreet(e.target.value)}
                 placeholder="مثال: شارع عباس العقاد"
-                className="jusoor-input w-full px-3 py-2 text-sm"
+                className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
               />
             </div>
             <div className="col-12 col-md-4">
-              <label className="block text-xs font-bold text-[#102A43] mb-1">
+              <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                 تفاصيل المبنى / الدور
               </label>
               <input
@@ -496,12 +496,12 @@ export function CenterSettingsTab({
                 value={buildingDetails}
                 onChange={(e) => setBuildingDetails(e.target.value)}
                 placeholder="مثال: برج النور — الدور الثالث"
-                className="jusoor-input w-full px-3 py-2 text-sm"
+                className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
               />
             </div>
 
             <div className="col-12 col-md-6">
-              <label className="block text-xs font-bold text-[#102A43] mb-1">
+              <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                 العنوان التفصيلي / علامة مميزة
               </label>
               <input
@@ -509,42 +509,42 @@ export function CenterSettingsTab({
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder="وصف إضافي لسهولة الوصول للمركز"
-                className="jusoor-input w-full px-3 py-2 text-sm"
+                className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
               />
             </div>
             <div className="col-12 col-md-6">
-              <label className="block text-xs font-bold text-[#102A43] mb-1">
+              <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                 الموقع الإلكتروني
               </label>
               <input
                 type="url"
                 value={website}
                 onChange={(e) => setWebsite(e.target.value)}
-                className="jusoor-input w-full px-3 py-2 text-sm"
+                className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                 dir="ltr"
               />
             </div>
             <div className="col-12 col-md-6">
-              <label className="block text-xs font-bold text-[#102A43] mb-1">
+              <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                 الهاتف الأساسي
               </label>
               <input
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                className="jusoor-input w-full px-3 py-2 text-sm"
+                className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                 dir="ltr"
               />
             </div>
             <div className="col-12 col-md-6">
-              <label className="block text-xs font-bold text-[#102A43] mb-1">
+              <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                 هاتف إضافي (اختياري)
               </label>
               <input
                 type="tel"
                 value={secondaryPhone}
                 onChange={(e) => setSecondaryPhone(e.target.value)}
-                className="jusoor-input w-full px-3 py-2 text-sm"
+                className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                 dir="ltr"
               />
             </div>
@@ -554,11 +554,11 @@ export function CenterSettingsTab({
           <div className="jusoor-subcard p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-xs font-bold text-[#102A43] m-0 flex items-center gap-1.5">
+                <h3 className="text-[15px] font-bold text-[#102A43] m-0 flex items-center gap-1.5">
                   <i className="bi bi-geo-alt-fill text-[#0F766E]" aria-hidden="true" />
                   <span>موقع المركز على خرائط جوجل (اختياري)</span>
                 </h3>
-                <p className="text-[11px] text-[#64748B] m-0 mt-0.5">
+                <p className="text-sm text-[#64748B] m-0 mt-1">
                   عند إدخال الإحداثيات يتم فتح الموقع بدقة، وعند تركها فارغة يُستخدم العنوان النصي تلقائياً.
                 </p>
               </div>
@@ -578,7 +578,7 @@ export function CenterSettingsTab({
                     href={previewUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="btn-jusoor-outline px-3 py-1.5 text-xs inline-flex items-center gap-1.5"
+                    className="btn-jusoor-outline px-3.5 py-2 text-[15px] inline-flex items-center gap-1.5"
                   >
                     <i className="bi bi-map text-[#0F766E]" aria-hidden="true" />
                     <span>معاينة الموقع على الخريطة</span>
@@ -589,7 +589,7 @@ export function CenterSettingsTab({
 
             <div className="row g-2.5 align-items-end">
               <div className="col-12 col-md-4">
-                <label className="block text-[11px] font-bold text-[#102A43] mb-1">
+                <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                   خط العرض (Latitude)
                 </label>
                 <input
@@ -598,12 +598,12 @@ export function CenterSettingsTab({
                   value={latitude}
                   onChange={(e) => setLatitude(e.target.value)}
                   placeholder="30.044420"
-                  className="jusoor-input w-full px-3 py-1.5 text-xs font-mono-num"
+                  className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
                   dir="ltr"
                 />
               </div>
               <div className="col-12 col-md-4">
-                <label className="block text-[11px] font-bold text-[#102A43] mb-1">
+                <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                   خط الطول (Longitude)
                 </label>
                 <input
@@ -612,7 +612,7 @@ export function CenterSettingsTab({
                   value={longitude}
                   onChange={(e) => setLongitude(e.target.value)}
                   placeholder="31.235712"
-                  className="jusoor-input w-full px-3 py-1.5 text-xs font-mono-num"
+                  className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
                   dir="ltr"
                 />
               </div>
@@ -643,7 +643,7 @@ export function CenterSettingsTab({
                       { enableHighAccuracy: true, timeout: 8000 }
                     );
                   }}
-                  className="btn-jusoor-outline px-3 py-1.5 text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                  className="btn-jusoor-outline px-3.5 py-2 text-[15px] inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <i className="bi bi-crosshair" aria-hidden="true" />
                   <span>{locatingGps ? 'جارٍ التحديد...' : 'موقعي الحالي (GPS)'}</span>
@@ -655,7 +655,7 @@ export function CenterSettingsTab({
                       setLatitude('');
                       setLongitude('');
                     }}
-                    className="px-2.5 py-1.5 rounded-lg border border-[#DCE5F0] text-[11px] text-[#64748B] hover:text-[#991B1B] cursor-pointer"
+                    className="px-3.5 py-2 rounded-lg border border-[#DCE5F0] text-[15px] text-[#64748B] hover:text-[#991B1B] cursor-pointer"
                   >
                     مسح الإحداثيات
                   </button>
@@ -669,7 +669,7 @@ export function CenterSettingsTab({
                 value={mapsLinkInput}
                 onChange={(e) => setMapsLinkInput(e.target.value)}
                 placeholder="أو الصق رابط خرائط جوجل لاستخراج الإحداثيات تلقائياً..."
-                className="jusoor-input flex-1 px-3 py-1.5 text-xs"
+                className="jusoor-input flex-1 px-3.5 py-2.5 text-[15px]"
                 dir="auto"
               />
               <button
@@ -688,7 +688,7 @@ export function CenterSettingsTab({
                   setMapsLinkInput('');
                   onNotify('success', 'تم استخراج الإحداثيات من الرابط بنجاح.');
                 }}
-                className="btn-jusoor-navy px-3 py-1.5 text-[11px] shrink-0 cursor-pointer"
+                className="btn-jusoor-navy px-4 py-2 text-[15px] shrink-0 cursor-pointer"
               >
                 استخراج من الرابط
               </button>
@@ -699,7 +699,7 @@ export function CenterSettingsTab({
             <button
               type="submit"
               disabled={saving}
-              className="btn-jusoor-primary px-5 py-2 text-xs sm:text-sm cursor-pointer disabled:opacity-60"
+              className="btn-jusoor-primary px-5 py-2.5 text-[15px] cursor-pointer disabled:opacity-60"
             >
               {saving ? 'جارٍ الحفظ...' : 'حفظ المعلومات الأساسية'}
             </button>
@@ -719,17 +719,17 @@ export function CenterSettingsTab({
           }}
           className="jusoor-card p-4 sm:p-6 space-y-4"
         >
-          <h3 className="font-display text-base font-bold text-[#102A43] m-0">
+          <h3 className="jusoor-card-title text-[#102A43] m-0">
             ساعات وأيام العمل الأسبوعية
           </h3>
           <div className="space-y-2.5">
             {workingHours.map((wh, idx) => (
               <div
                 key={wh.dayOfWeek}
-                className="jusoor-subcard p-3 row g-2 align-items-center"
+                className="jusoor-subcard p-3.5 row g-2 align-items-center"
               >
                 <div className="col-12 col-sm-3 flex items-center justify-between sm:justify-start gap-2">
-                  <label className="inline-flex items-center gap-2 text-xs font-bold text-[#102A43] cursor-pointer">
+                  <label className="inline-flex items-center gap-2 text-sm font-bold text-[#102A43] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={wh.isOpen}
@@ -756,7 +756,7 @@ export function CenterSettingsTab({
                         )
                       )
                     }
-                    className="jusoor-input w-full px-2 py-1.5 text-xs"
+                    className="jusoor-input w-full px-3 py-2 text-[15px]"
                   />
                 </div>
                 <div className="col-6 col-sm-2">
@@ -771,7 +771,7 @@ export function CenterSettingsTab({
                         )
                       )
                     }
-                    className="jusoor-input w-full px-2 py-1.5 text-xs"
+                    className="jusoor-input w-full px-3 py-2 text-[15px]"
                   />
                 </div>
                 <div className="col-12 col-sm-5">
@@ -786,7 +786,7 @@ export function CenterSettingsTab({
                       )
                     }
                     placeholder="ملاحظة (مثال: فترة مسائية فقط)"
-                    className="jusoor-input w-full px-2.5 py-1.5 text-xs"
+                    className="jusoor-input w-full px-3.5 py-2 text-[15px]"
                   />
                 </div>
               </div>
@@ -796,7 +796,7 @@ export function CenterSettingsTab({
             <button
               type="submit"
               disabled={saving}
-              className="btn-jusoor-primary px-5 py-2 text-xs sm:text-sm cursor-pointer"
+              className="btn-jusoor-primary px-5 py-2.5 text-[15px] cursor-pointer"
             >
               {saving ? 'جارٍ الحفظ...' : 'حفظ ساعات العمل'}
             </button>
@@ -808,13 +808,13 @@ export function CenterSettingsTab({
       {subTab === 'branches' && (
         <div className="row g-4">
           <div className="col-12 col-lg-6 space-y-4">
-            <div className="jusoor-card p-4 sm:p-5 space-y-3">
-              <h3 className="font-display text-base font-bold text-[#102A43] m-0">
+            <div className="jusoor-card p-5 space-y-4">
+              <h3 className="jusoor-card-title text-[#102A43] m-0">
                 فروع المركز ({settings.branches.length})
               </h3>
-              <form onSubmit={handleAddBranch} className="jusoor-subcard p-3 space-y-2.5">
-                <div className="text-xs font-bold text-[#102A43]">+ إضافة فرع جديد</div>
-                <div className="row g-2">
+              <form onSubmit={handleAddBranch} className="jusoor-subcard p-3.5 space-y-3">
+                <div className="text-[15px] font-bold text-[#102A43]">+ إضافة فرع جديد</div>
+                <div className="row g-2.5">
                   <div className="col-12 col-sm-6">
                     <input
                       type="text"
@@ -822,7 +822,7 @@ export function CenterSettingsTab({
                       value={branchName}
                       onChange={(e) => setBranchName(e.target.value)}
                       placeholder="اسم الفرع"
-                      className="jusoor-input w-full px-2.5 py-1.5 text-xs"
+                      className="jusoor-input w-full px-3.5 py-2 text-[15px]"
                     />
                   </div>
                   <div className="col-12 col-sm-6">
@@ -832,7 +832,7 @@ export function CenterSettingsTab({
                       value={branchCity}
                       onChange={(e) => setBranchCity(e.target.value)}
                       placeholder="المدينة"
-                      className="jusoor-input w-full px-2.5 py-1.5 text-xs"
+                      className="jusoor-input w-full px-3.5 py-2 text-[15px]"
                     />
                   </div>
                   <div className="col-12 col-sm-7">
@@ -842,7 +842,7 @@ export function CenterSettingsTab({
                       value={branchAddress}
                       onChange={(e) => setBranchAddress(e.target.value)}
                       placeholder="العنوان التفصيلي للفرع"
-                      className="jusoor-input w-full px-2.5 py-1.5 text-xs"
+                      className="jusoor-input w-full px-3.5 py-2 text-[15px]"
                     />
                   </div>
                   <div className="col-12 col-sm-5">
@@ -851,13 +851,13 @@ export function CenterSettingsTab({
                       value={branchPhone}
                       onChange={(e) => setBranchPhone(e.target.value)}
                       placeholder="هاتف الفرع"
-                      className="jusoor-input w-full px-2.5 py-1.5 text-xs"
+                      className="jusoor-input w-full px-3.5 py-2 text-[15px]"
                       dir="ltr"
                     />
                   </div>
                 </div>
-                <div className="flex items-center justify-between">
-                  <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="inline-flex items-center gap-2 text-sm font-medium cursor-pointer">
                     <input
                       type="checkbox"
                       checked={branchIsMain}
@@ -868,29 +868,29 @@ export function CenterSettingsTab({
                   <button
                     type="submit"
                     disabled={saving}
-                    className="btn-jusoor-primary px-3.5 py-1.5 text-xs cursor-pointer"
+                    className="btn-jusoor-primary px-4 py-2 text-[15px] cursor-pointer"
                   >
                     إضافة الفرع
                   </button>
                 </div>
               </form>
 
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {settings.branches.map((b) => (
                   <div
                     key={b.id}
-                    className="p-3 border border-[#DCE5F0] rounded-lg flex items-start justify-between gap-2 text-xs"
+                    className="p-3.5 border border-[#DCE5F0] rounded-xl flex items-start justify-between gap-2 text-sm"
                   >
                     <div>
-                      <div className="font-bold text-[#102A43]">
+                      <div className="font-bold text-[#102A43] text-[15px]">
                         {b.name}{' '}
                         {b.isMain && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#E8F8F5] text-[#0F766E]">
+                          <span className="text-sm px-2 py-0.5 rounded bg-[#E8F8F5] text-[#0F766E]">
                             رئيسي
                           </span>
                         )}
                       </div>
-                      <div className="text-[#64748B]">
+                      <div className="text-[#64748B] mt-0.5">
                         {b.city} — {b.address}
                       </div>
                     </div>
@@ -899,7 +899,7 @@ export function CenterSettingsTab({
                         <button
                           type="button"
                           onClick={() => void handleToggleBranch(b, { isMain: true })}
-                          className="btn-jusoor-outline px-2 py-1 text-[11px] cursor-pointer"
+                          className="btn-jusoor-outline px-3 py-1.5 text-sm cursor-pointer"
                         >
                           رئيسي
                         </button>
@@ -909,7 +909,7 @@ export function CenterSettingsTab({
                         onClick={() =>
                           void handleToggleBranch(b, { isActive: !b.isActive })
                         }
-                        className="px-2 py-1 rounded border border-[#DCE5F0] text-[11px] font-semibold cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg border border-[#DCE5F0] text-sm font-semibold cursor-pointer"
                       >
                         {b.isActive ? 'تعطيل' : 'تفعيل'}
                       </button>
@@ -921,20 +921,20 @@ export function CenterSettingsTab({
           </div>
 
           <div className="col-12 col-lg-6 space-y-4">
-            <div className="jusoor-card p-4 sm:p-5 space-y-3">
-              <h3 className="font-display text-base font-bold text-[#102A43] m-0">
+            <div className="jusoor-card p-5 space-y-4">
+              <h3 className="jusoor-card-title text-[#102A43] m-0">
                 القاعات الدراسية ({settings.rooms.length})
               </h3>
-              <form onSubmit={handleAddRoom} className="jusoor-subcard p-3 space-y-2.5">
-                <div className="text-xs font-bold text-[#102A43]">+ إضافة قاعة جديدة</div>
-                <div className="row g-2">
+              <form onSubmit={handleAddRoom} className="jusoor-subcard p-3.5 space-y-3">
+                <div className="text-[15px] font-bold text-[#102A43]">+ إضافة قاعة جديدة</div>
+                <div className="row g-2.5">
                   <div className="col-12 col-sm-6">
                     <select
                       required
                       value={roomBranchId}
                       onChange={(e) => setRoomBranchId(e.target.value)}
                       aria-label="الفرع التابع"
-                      className="jusoor-select w-full px-2.5 py-1.5 text-xs"
+                      className="jusoor-select w-full px-3.5 py-2 text-[15px]"
                     >
                       <option value="">اختر الفرع</option>
                       {settings.branches.map((b) => (
@@ -951,7 +951,7 @@ export function CenterSettingsTab({
                       value={roomName}
                       onChange={(e) => setRoomName(e.target.value)}
                       placeholder="اسم القاعة (مثال: قاعة النور)"
-                      className="jusoor-input w-full px-2.5 py-1.5 text-xs"
+                      className="jusoor-input w-full px-3.5 py-2 text-[15px]"
                     />
                   </div>
                   <div className="col-6">
@@ -960,7 +960,7 @@ export function CenterSettingsTab({
                       value={roomNumber}
                       onChange={(e) => setRoomNumber(e.target.value)}
                       placeholder="رقم القاعة (B-201)"
-                      className="jusoor-input w-full px-2.5 py-1.5 text-xs"
+                      className="jusoor-input w-full px-3.5 py-2 text-[15px]"
                     />
                   </div>
                   <div className="col-6">
@@ -972,7 +972,7 @@ export function CenterSettingsTab({
                       value={roomCapacity}
                       onChange={(e) => setRoomCapacity(e.target.value)}
                       placeholder="السعة"
-                      className="jusoor-input w-full px-2.5 py-1.5 text-xs"
+                      className="jusoor-input w-full px-3.5 py-2 text-[15px]"
                     />
                   </div>
                   <div className="col-12">
@@ -981,7 +981,7 @@ export function CenterSettingsTab({
                       value={roomNotes}
                       onChange={(e) => setRoomNotes(e.target.value)}
                       placeholder="التجهيزات (شاشة ذكية، سبورة...)"
-                      className="jusoor-input w-full px-2.5 py-1.5 text-xs"
+                      className="jusoor-input w-full px-3.5 py-2 text-[15px]"
                     />
                   </div>
                 </div>
@@ -989,28 +989,28 @@ export function CenterSettingsTab({
                   <button
                     type="submit"
                     disabled={saving}
-                    className="btn-jusoor-primary px-3.5 py-1.5 text-xs cursor-pointer"
+                    className="btn-jusoor-primary px-4 py-2 text-[15px] cursor-pointer"
                   >
                     إضافة القاعة
                   </button>
                 </div>
               </form>
 
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {settings.rooms.map((r) => (
                   <div
                     key={r.id}
-                    className="p-3 border border-[#DCE5F0] rounded-lg flex items-start justify-between gap-2 text-xs"
+                    className="p-3.5 border border-[#DCE5F0] rounded-xl flex items-start justify-between gap-2 text-sm"
                   >
                     <div>
-                      <div className="font-bold text-[#102A43]">
+                      <div className="font-bold text-[#102A43] text-[15px]">
                         {r.name} {r.roomNumber ? `(${r.roomNumber})` : ''}
                       </div>
-                      <div className="text-[#64748B]">
+                      <div className="text-[#64748B] mt-0.5">
                         {r.branchName} · السعة: {r.capacity} طالب
                       </div>
                       {r.equipmentNotes && (
-                        <div className="text-[11px] text-[#64748B]">
+                        <div className="text-sm text-[#64748B] mt-0.5">
                           {r.equipmentNotes}
                         </div>
                       )}
@@ -1018,7 +1018,7 @@ export function CenterSettingsTab({
                     <button
                       type="button"
                       onClick={() => void handleToggleRoom(r)}
-                      className="px-2.5 py-1 rounded border border-[#DCE5F0] text-[11px] font-semibold shrink-0 cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg border border-[#DCE5F0] text-sm font-semibold shrink-0 cursor-pointer"
                     >
                       {r.isActive ? 'تعطيل' : 'تفعيل'}
                     </button>
@@ -1040,14 +1040,14 @@ export function CenterSettingsTab({
               'تم حفظ سياسات الحجز والإلغاء.'
             );
           }}
-          className="jusoor-card p-4 sm:p-6 space-y-4"
+          className="jusoor-card p-5 sm:p-6 space-y-4"
         >
-          <h3 className="font-display text-base font-bold text-[#102A43] m-0">
+          <h3 className="jusoor-card-title text-[#102A43] m-0">
             سياسات الحجز والإلغاء بالمركز
           </h3>
           <div className="row g-3">
             <div className="col-12 col-sm-4">
-              <label className="jusoor-subcard p-3 flex items-center gap-2 text-xs font-bold cursor-pointer">
+              <label className="jusoor-subcard p-3.5 flex items-center gap-2 text-sm font-bold cursor-pointer">
                 <input
                   type="checkbox"
                   checked={policies.allowStudentBookings}
@@ -1059,7 +1059,7 @@ export function CenterSettingsTab({
               </label>
             </div>
             <div className="col-12 col-sm-4">
-              <label className="jusoor-subcard p-3 flex items-center gap-2 text-xs font-bold cursor-pointer">
+              <label className="jusoor-subcard p-3.5 flex items-center gap-2 text-sm font-bold cursor-pointer">
                 <input
                   type="checkbox"
                   checked={policies.requireApproval}
@@ -1071,7 +1071,7 @@ export function CenterSettingsTab({
               </label>
             </div>
             <div className="col-12 col-sm-4">
-              <label className="jusoor-subcard p-3 flex items-center gap-2 text-xs font-bold cursor-pointer">
+              <label className="jusoor-subcard p-3.5 flex items-center gap-2 text-sm font-bold cursor-pointer">
                 <input
                   type="checkbox"
                   checked={policies.allowCancellation}
@@ -1083,7 +1083,7 @@ export function CenterSettingsTab({
               </label>
             </div>
             <div className="col-12 col-sm-4">
-              <label className="block text-xs font-bold text-[#102A43] mb-1">
+              <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                 مهلة الحجز المسبق (ساعات)
               </label>
               <input
@@ -1097,11 +1097,11 @@ export function CenterSettingsTab({
                     minBookingNoticeHours: Number(e.target.value) || 0,
                   })
                 }
-                className="jusoor-input w-full px-3 py-2 text-sm"
+                className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
               />
             </div>
             <div className="col-12 col-sm-4">
-              <label className="block text-xs font-bold text-[#102A43] mb-1">
+              <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                 مهلة الإلغاء المسموحة (ساعات)
               </label>
               <input
@@ -1115,11 +1115,11 @@ export function CenterSettingsTab({
                     minCancellationNoticeHours: Number(e.target.value) || 0,
                   })
                 }
-                className="jusoor-input w-full px-3 py-2 text-sm"
+                className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
               />
             </div>
             <div className="col-12 col-sm-4">
-              <label className="block text-xs font-bold text-[#102A43] mb-1">
+              <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                 الحد الأقصى لإعادة الجدولة
               </label>
               <input
@@ -1133,11 +1133,11 @@ export function CenterSettingsTab({
                     maxReschedulesPerBooking: Number(e.target.value) || 0,
                   })
                 }
-                className="jusoor-input w-full px-3 py-2 text-sm"
+                className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
               />
             </div>
             <div className="col-12">
-              <label className="block text-xs font-bold text-[#102A43] mb-1">
+              <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                 نص السياسة الظاهر للطلاب
               </label>
               <textarea
@@ -1146,7 +1146,7 @@ export function CenterSettingsTab({
                 onChange={(e) =>
                   setPolicies({ ...policies, policySummary: e.target.value })
                 }
-                className="jusoor-textarea w-full px-3 py-2 text-sm"
+                className="jusoor-textarea w-full px-3.5 py-2.5 text-[15px]"
               />
             </div>
           </div>
@@ -1154,7 +1154,7 @@ export function CenterSettingsTab({
             <button
               type="submit"
               disabled={saving}
-              className="btn-jusoor-primary px-5 py-2 text-xs sm:text-sm cursor-pointer"
+              className="btn-jusoor-primary px-5 py-2.5 text-[15px] cursor-pointer"
             >
               {saving ? 'جارٍ الحفظ...' : 'حفظ سياسات الحجز'}
             </button>
@@ -1172,9 +1172,9 @@ export function CenterSettingsTab({
               'تم حفظ تفضيلات الإشعارات بنجاح.'
             );
           }}
-          className="jusoor-card p-4 sm:p-6 space-y-4"
+          className="jusoor-card p-5 sm:p-6 space-y-4"
         >
-          <h3 className="font-display text-base font-bold text-[#102A43] m-0">
+          <h3 className="jusoor-card-title text-[#102A43] m-0">
             تفضيلات إشعارات المركز
           </h3>
           <div className="row g-3">
@@ -1205,7 +1205,7 @@ export function CenterSettingsTab({
               },
             ].map((item) => (
               <div key={item.key} className="col-12 col-md-6">
-                <label className="jusoor-subcard p-3 flex items-center justify-between gap-2 text-xs font-bold cursor-pointer">
+                <label className="jusoor-subcard p-3.5 flex items-center justify-between gap-2 text-sm font-bold cursor-pointer">
                   <span>{item.label}</span>
                   <input
                     type="checkbox"
@@ -1225,7 +1225,7 @@ export function CenterSettingsTab({
             <button
               type="submit"
               disabled={saving}
-              className="btn-jusoor-primary px-5 py-2 text-xs sm:text-sm cursor-pointer"
+              className="btn-jusoor-primary px-5 py-2.5 text-[15px] cursor-pointer"
             >
               {saving ? 'جارٍ الحفظ...' : 'حفظ إعدادات الإشعارات'}
             </button>
@@ -1235,13 +1235,13 @@ export function CenterSettingsTab({
 
       {/* 6. Staff Permissions */}
       {subTab === 'permissions' && (
-        <div className="jusoor-card p-4 sm:p-6 space-y-4">
+        <div className="jusoor-card p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="font-display text-base font-bold text-[#102A43] m-0">
+              <h3 className="jusoor-card-title text-[#102A43] m-0">
                 صلاحيات الطاقم والمعلّمين داخل المركز
               </h3>
-              <p className="text-xs text-[#64748B] m-0 mt-1">
+              <p className="text-[15px] text-[#64748B] m-0 mt-1">
                 يمتلك مالك المركز كامل الصلاحيات الإدارية دائماً ولا يمكن تقييد وصوله.
               </p>
             </div>
@@ -1253,18 +1253,18 @@ export function CenterSettingsTab({
               return (
                 <div
                   key={st.id}
-                  className="jusoor-subcard p-3.5 space-y-3"
+                  className="jusoor-subcard p-4 space-y-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <div className="text-sm font-bold text-[#102A43]">
+                      <div className="text-[15px] font-bold text-[#102A43]">
                         {st.fullName}
                       </div>
-                      <div className="text-xs text-[#64748B]">
+                      <div className="text-sm text-[#64748B] mt-0.5">
                         {st.jobTitle} · {st.email}
                       </div>
                     </div>
-                    <span className="text-xs font-bold px-2.5 py-1 rounded-md bg-white border border-[#DCE5F0] text-[#102A43]">
+                    <span className="text-sm font-bold px-2.5 py-1 rounded-md bg-white border border-[#DCE5F0] text-[#102A43]">
                       {isCenterOwnerRow ? 'مالك المركز (كامل الصلاحيات)' : st.memberRole}
                     </span>
                   </div>
@@ -1276,7 +1276,7 @@ export function CenterSettingsTab({
                         return (
                           <label
                             key={perm.key}
-                            className={`px-2.5 py-1.5 rounded-lg border text-xs inline-flex items-center gap-1.5 ${
+                            className={`px-3 py-1.5 rounded-lg border text-sm inline-flex items-center gap-2 ${
                               settings.isOwner
                                 ? 'cursor-pointer bg-white'
                                 : 'opacity-75 bg-[#F8FAFC]'

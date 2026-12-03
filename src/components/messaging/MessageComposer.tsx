@@ -124,7 +124,7 @@ export function MessageComposer({
       {composerError && (
         <div
           role="alert"
-          className="px-3 py-2 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs flex items-center justify-between gap-2"
+          className="px-3.5 py-2.5 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-sm flex items-center justify-between gap-2"
         >
           <span>{composerError}</span>
           <button
@@ -142,9 +142,9 @@ export function MessageComposer({
       {stagedFiles.length > 0 && (
         <div
           data-testid="staged-attachments-list"
-          className="p-2.5 rounded-xl bg-[#F8FBFF] border border-[#DCE5F0] space-y-2"
+          className="p-3 rounded-xl bg-[#F8FBFF] border border-[#DCE5F0] space-y-2"
         >
-          <div className="flex items-center justify-between text-[11px] text-[#64748B]">
+          <div className="flex items-center justify-between text-sm text-[#64748B]">
             <span className="font-bold text-[#102A43]">
               مرفقات جاهزة للإرسال ({stagedFiles.length}/{MAX_MESSAGE_ATTACHMENTS_COUNT})
             </span>
@@ -199,12 +199,12 @@ export function MessageComposer({
 
                   <div className="min-w-0 flex-1">
                     <div
-                      className="text-xs font-bold text-[#102A43] truncate"
+                      className="text-sm font-bold text-[#102A43] truncate"
                       title={item.file.name}
                     >
                       {item.file.name}
                     </div>
-                    <div className="text-[10px] text-[#64748B] font-mono-num">
+                    <div className="text-sm text-[#64748B] font-mono-num">
                       {formatFileSizeAr(item.file.size)}
                       {item.status === 'UPLOADING' && ` · ${item.progress}%`}
                       {item.status === 'UPLOADED' && ' · تم الرفع'}
@@ -218,7 +218,7 @@ export function MessageComposer({
                       </div>
                     )}
                     {item.status === 'FAILED' && item.errorMessage && (
-                      <div className="text-[10px] text-[#991B1B] mt-0.5 truncate" title={item.errorMessage}>
+                      <div className="text-sm text-[#991B1B] mt-0.5 truncate" title={item.errorMessage}>
                         {item.errorMessage}
                       </div>
                     )}
@@ -229,7 +229,7 @@ export function MessageComposer({
                       type="button"
                       onClick={() => onRemoveStagedFile(item.id)}
                       aria-label={`إزالة ${item.file.name}`}
-                      className="w-6 h-6 rounded-md text-[#64748B] hover:bg-[#FEE2E2] hover:text-[#991B1B] inline-flex items-center justify-center cursor-pointer shrink-0"
+                      className="w-7 h-7 rounded-md text-[#64748B] hover:bg-[#FEE2E2] hover:text-[#991B1B] inline-flex items-center justify-center cursor-pointer shrink-0"
                     >
                       <i className="bi bi-x" aria-hidden="true" />
                     </button>
@@ -246,13 +246,13 @@ export function MessageComposer({
         <div
           role="region"
           aria-label="خيارات الإرفاق"
-          className="flex flex-wrap items-center gap-2 p-2 rounded-xl bg-[#F8FBFF] border border-[#DCE5F0]"
+          className="flex flex-wrap items-center gap-2 p-2.5 rounded-xl bg-[#F8FBFF] border border-[#DCE5F0]"
         >
           <button
             type="button"
             disabled={disabled || sending}
             onClick={() => fileInputRef.current?.click()}
-            className="btn-jusoor-outline px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer bg-white"
+            className="btn-jusoor-outline px-3 py-1.5 text-sm inline-flex items-center gap-1.5 cursor-pointer bg-white"
           >
             <i className="bi bi-file-earmark-arrow-up text-[#247BA0]" aria-hidden="true" />
             <span>إرفاق ملف (PDF / مستند)</span>
@@ -261,7 +261,7 @@ export function MessageComposer({
             type="button"
             disabled={disabled || sending}
             onClick={() => imageInputRef.current?.click()}
-            className="btn-jusoor-outline px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer bg-white"
+            className="btn-jusoor-outline px-3 py-1.5 text-sm inline-flex items-center gap-1.5 cursor-pointer bg-white"
           >
             <i className="bi bi-image text-[#0F766E]" aria-hidden="true" />
             <span>إرفاق صورة</span>
@@ -270,12 +270,12 @@ export function MessageComposer({
             type="button"
             disabled={disabled || sending}
             onClick={() => videoInputRef.current?.click()}
-            className="btn-jusoor-outline px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer bg-white"
+            className="btn-jusoor-outline px-3 py-1.5 text-sm inline-flex items-center gap-1.5 cursor-pointer bg-white"
           >
             <i className="bi bi-camera-video text-[#7C3AED]" aria-hidden="true" />
             <span>إرفاق فيديو (MP4 / WebM)</span>
           </button>
-          <span className="text-[11px] text-[#64748B] ms-auto">
+          <span className="text-sm text-[#64748B] ms-auto">
             أو اسحب الملفات وأفلتها هنا
           </span>
         </div>
@@ -356,14 +356,14 @@ export function MessageComposer({
               : 'اكتب رسالتك أو الصق رابطاً (https://)...'
           }
           aria-label="نص الرسالة"
-          className="jusoor-textarea flex-1 px-3 py-2 text-sm resize-none"
+          className="jusoor-textarea flex-1 px-3.5 py-2.5 text-[15px] resize-none"
         />
 
         <button
           type="submit"
           disabled={!canSend}
           aria-label="إرسال الرسالة"
-          className="btn-jusoor-primary px-4 h-10 text-sm inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
+          className="btn-jusoor-primary px-4 h-11 text-[15px] inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
         >
           <i className="bi bi-send" aria-hidden="true" />
           <span>{sending ? 'جارٍ الإرسال...' : 'إرسال'}</span>

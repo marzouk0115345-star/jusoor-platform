@@ -4515,3 +4515,291 @@ test('Virtual Wallet, Double-Entry Ledger, Escrow, Concurrency & Disputes suite'
     assert.equal(verifyLedgerEntriesBalanced(tx.entries), true);
   }
 });
+
+test('checkout preview endpoint, insufficient-balance diagnostics, and course capacity race safety', async () => {
+  const suffix = `chk_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+  const password = 'TestPass@2026!';
+  const taxRes = await api('/taxonomy');
+  const firstStageId = taxRes.data.stages[0].id;
+  const firstFieldId = taxRes.data.fields[0].id;
+  const firstTaskCatId = taxRes.data.taskCategories[0].id;
+
+  const regBuyer = await api('/auth/register', {
+    method: 'POST',
+    body: {
+      email: `chk_buyer_${suffix}@jusoor.test`,
+      password,
+      fullName: `مشتري محاكاة ${suffix}`,
+      primaryRole: 'STUDENT',
+      stageId: firstStageId,
+    },
+  });
+  assert.equal(regBuyer.status, 201);
+  const buyer = { token: regBuyer.data.token as string, user: regBuyer.data.user as { id: number; fullName: string } };
+
+  const regProvider = await api('/auth/register', {
+    method: 'POST',
+    body: {
+      email: `chk_prov_${suffix}@jusoor.test`,
+      password,
+      fullName: `مدرب محاكاة ${suffix}`,
+      primaryRole: 'TEACHER',
+      headline: 'مرشد برمجي للاختبار',
+    },
+  });
+  assert.equal(regProvider.status, 201);
+  const provider = { token: regProvider.data.token as string, user: regProvider.data.user as { id: number; fullName: string } };
+
+  const regRacer = await api('/auth/register', {
+    method: 'POST',
+    body: {
+      email: `chk_racer_${suffix}@jusoor.test`,
+      password,
+      fullName: `متعلم منافس ${suffix}`,
+      primaryRole: 'STUDENT',
+      stageId: firstStageId,
+    },
+  });
+  assert.equal(regRacer.status, 201);
+  const racer = { token: regRacer.data.token as string, user: regRacer.data.user as { id: number; fullName: string } };
+
+  const { db: testDb } = await import('../db/index.ts');
+  const { providerProfiles: providerProfilesTable } = await import('../db/schema.ts');
+  const { eq } = await import('drizzle-orm');
+
+  await testDb
+    .update(providerProfilesTable)
+    .set({ hourlyRate: '350.00' })
+    .where(eq(providerProfilesTable.userId, provider.user.id));
+
+  // Unauthenticated checkout preview blocked
+  assert.equal(
+    (await api('/checkout/preview?type=COURSE_ENROLLMENT&courseId=1')).status,
+    401
+  );
+
+  // Create paid course (450 EGP, maxStudents: 1) & expensive course (25000 EGP > 10000 welcome bonus) & free course
+  const paidCourseRes = await api('/courses', {
+    method: 'POST',
+    token: provider.token,
+    body: {
+      title: `دورة بوابة الدفع ${suffix}`,
+      subtitle: 'اختبار الدفع المسبق',
+      description: 'دورة مدفوعة لاختبار ملخص الطلب والمقعد الواحد.',
+      fieldId: firstFieldId,
+      level: 'BEGINNER',
+      price: 450,
+      maxStudents: 1,
+      status: 'PUBLISHED',
+      lessons: [
+        { title: 'مقدمة', content: 'محتوى الدرس الأول', durationMinutes: 15, isFreePreview: true },
+      ],
+    },
+  });
+  assert.equal(paidCourseRes.status, 201);
+  const paidCourseId: number = paidCourseRes.data.course.id;
+
+  const expensiveCourseRes = await api('/courses', {
+    method: 'POST',
+    token: provider.token,
+    body: {
+      title: `دورة مرتفعة التكلفة ${suffix}`,
+      subtitle: 'اختبار عدم كفاية الرصيد',
+      description: 'دورة بسعر يتجاوز الرصيد الترحيبي.',
+      fieldId: firstFieldId,
+      level: 'ADVANCED',
+      price: 25000,
+      status: 'PUBLISHED',
+      lessons: [
+        { title: 'درس متقدم', content: 'محتوى متقدم', durationMinutes: 20, isFreePreview: false },
+      ],
+    },
+  });
+  assert.equal(expensiveCourseRes.status, 201);
+  const expensiveCourseId: number = expensiveCourseRes.data.course.id;
+
+  const freeCourseRes = await api('/courses', {
+    method: 'POST',
+    token: provider.token,
+    body: {
+      title: `دورة مجانية ${suffix}`,
+      subtitle: 'تجاوز الدفع للدورات المجانية',
+      description: 'دورة مجانية للاختبار.',
+      fieldId: firstFieldId,
+      level: 'BEGINNER',
+      price: 0,
+      status: 'PUBLISHED',
+      lessons: [
+        { title: 'درس مجاني', content: 'شرح مجاني', durationMinutes: 10, isFreePreview: true },
+      ],
+    },
+  });
+  assert.equal(freeCourseRes.status, 201);
+  const freeCourseId: number = freeCourseRes.data.course.id;
+
+  // Preview paid course
+  const prevCourse = await api(
+    `/checkout/preview?type=COURSE_ENROLLMENT&courseId=${paidCourseId}`,
+    { token: buyer.token }
+  );
+  assert.equal(prevCourse.status, 200);
+  assert.equal(prevCourse.data.preview.originalPrice, 450);
+  assert.equal(prevCourse.data.preview.buyerFee, 0);
+  assert.equal(prevCourse.data.preview.totalAmount, 450);
+  assert.equal(prevCourse.data.preview.isFree, false);
+  assert.equal(prevCourse.data.preview.hasSufficientBalance, true);
+  assert.equal(prevCourse.data.preview.missingAmount, 0);
+  assert.equal(prevCourse.data.preview.eligible, true);
+  assert.equal(prevCourse.data.preview.providerName, provider.user.fullName);
+
+  // Preview free course
+  const prevFree = await api(
+    `/checkout/preview?type=COURSE_ENROLLMENT&courseId=${freeCourseId}`,
+    { token: buyer.token }
+  );
+  assert.equal(prevFree.status, 200);
+  assert.equal(prevFree.data.preview.isFree, true);
+  assert.equal(prevFree.data.preview.totalAmount, 0);
+
+  // Preview self-purchase blocked cleanly via eligible=false
+  const prevSelf = await api(
+    `/checkout/preview?type=COURSE_ENROLLMENT&courseId=${paidCourseId}`,
+    { token: provider.token }
+  );
+  assert.equal(prevSelf.status, 200);
+  assert.equal(prevSelf.data.preview.eligible, false);
+  assert.equal(prevSelf.data.preview.ineligibleCode, 'SELF_PURCHASE');
+
+  // Preview & attempt purchase with insufficient balance -> structured shortfall
+  const prevExpensive = await api(
+    `/checkout/preview?type=COURSE_ENROLLMENT&courseId=${expensiveCourseId}`,
+    { token: buyer.token }
+  );
+  assert.equal(prevExpensive.status, 200);
+  assert.equal(prevExpensive.data.preview.hasSufficientBalance, false);
+  assert.equal(prevExpensive.data.preview.wallet.availableBalance, 10000);
+  assert.equal(prevExpensive.data.preview.missingAmount, 15000);
+
+  const failedExpEnroll = await api(`/courses/${expensiveCourseId}/enroll`, {
+    method: 'POST',
+    token: buyer.token,
+    body: { idempotencyKey: `idem-exp-${suffix}` },
+  });
+  assert.equal(failedExpEnroll.status, 400);
+  assert.equal(failedExpEnroll.data.code, 'INSUFFICIENT_WALLET_BALANCE');
+  assert.equal(failedExpEnroll.data.requiredAmount, 25000);
+  assert.equal(failedExpEnroll.data.availableBalance, 10000);
+  assert.equal(failedExpEnroll.data.missingAmount, 15000);
+
+  // Confirm wallet balance untouched after failed purchase
+  assert.equal(
+    (await api('/wallet', { token: buyer.token })).data.wallet.availableBalance,
+    '10000.00'
+  );
+
+  // Preview booking slot
+  const slotRes = await api('/availability', {
+    method: 'POST',
+    token: provider.token,
+    body: {
+      dayOfWeek: 'الاثنين',
+      slotDate: futureIsoDate(22),
+      startTime: '15:00',
+      endTime: '16:00',
+      serviceType: 'MENTORSHIP',
+    },
+  });
+  assert.equal(slotRes.status, 201);
+  const prevBooking = await api(
+    `/checkout/preview?type=BOOKING&availabilityId=${slotRes.data.slot.id}`,
+    { token: buyer.token }
+  );
+  assert.equal(prevBooking.status, 200);
+  assert.equal(prevBooking.data.preview.totalAmount, 350);
+  assert.equal(prevBooking.data.preview.eligible, true);
+
+  // Preview task offer
+  const taskRes = await api('/tasks', {
+    method: 'POST',
+    token: buyer.token,
+    body: {
+      title: `مهمة دفع محاكاة ${suffix}`,
+      description: 'وصف تفصيلي لمهمة اختبار الدفع.',
+      categoryId: firstTaskCatId,
+      fieldId: firstFieldId,
+      budget: 500,
+      expectedDuration: 'يومين',
+      deadline: futureIsoDate(15),
+    },
+  });
+  assert.equal(taskRes.status, 201);
+  const offerRes = await api(`/tasks/${taskRes.data.task.id}/offers`, {
+    method: 'POST',
+    token: provider.token,
+    body: {
+      proposal: 'عرض تفصيلي للاختبار.',
+      proposedPrice: 480,
+      expectedDuration: 'يومين',
+    },
+  });
+  assert.equal(offerRes.status, 201);
+  const prevOffer = await api(
+    `/checkout/preview?type=TASK_OFFER&taskId=${taskRes.data.task.id}&offerId=${offerRes.data.offer.id}`,
+    { token: buyer.token }
+  );
+  assert.equal(prevOffer.status, 200);
+  assert.equal(prevOffer.data.preview.totalAmount, 480);
+
+  // Preview teaching session
+  const sessStart = new Date(Date.now() + 10 * 86400_000);
+  const sessEnd = new Date(sessStart.getTime() + 60 * 60_000);
+  const sessRes = await api('/teaching-sessions', {
+    method: 'POST',
+    token: provider.token,
+    body: {
+      sessionType: 'GROUP',
+      title: `حصة اختبار الدفع ${suffix}`,
+      description: 'حصة جماعية لاختبار الدفع.',
+      startTime: sessStart.toISOString(),
+      endTime: sessEnd.toISOString(),
+      capacity: 5,
+      price: 220,
+      deliveryMode: 'ONLINE',
+    },
+  });
+  assert.equal(sessRes.status, 201);
+  const prevSession = await api(
+    `/checkout/preview?type=SESSION_ENROLLMENT&sessionId=${sessRes.data.session.id}`,
+    { token: buyer.token }
+  );
+  assert.equal(prevSession.status, 200);
+  assert.equal(prevSession.data.preview.totalAmount, 220);
+
+  // Concurrent course capacity race (maxStudents = 1, two students enroll at once)
+  const [r1, r2] = await Promise.all([
+    api(`/courses/${paidCourseId}/enroll`, {
+      method: 'POST',
+      token: buyer.token,
+      body: { idempotencyKey: `idem-race-1-${suffix}` },
+    }),
+    api(`/courses/${paidCourseId}/enroll`, {
+      method: 'POST',
+      token: racer.token,
+      body: { idempotencyKey: `idem-race-2-${suffix}` },
+    }),
+  ]);
+  const statuses = [r1.status, r2.status].sort();
+  assert.deepEqual(statuses, [201, 400]);
+
+  const winnerToken = r1.status === 201 ? buyer.token : racer.token;
+  const loserToken = r1.status === 201 ? racer.token : buyer.token;
+  assert.equal(
+    (await api('/wallet', { token: winnerToken })).data.wallet.availableBalance,
+    '9550.00'
+  );
+  assert.equal(
+    (await api('/wallet', { token: loserToken })).data.wallet.availableBalance,
+    '10000.00'
+  );
+});
+

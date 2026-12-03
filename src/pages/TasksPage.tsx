@@ -7,10 +7,16 @@ import {
   uploadTaskAttachmentWithProgress,
 } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { PageHeader } from '../components/ui/PageHeader';
 import { StateBanner } from '../components/ui/StateBanner';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton';
+import {
+  MotionModal,
+  StaggerGrid,
+  StaggerItem,
+} from '../components/ui/MotionPrimitives';
 import {
   buildStagedTaskFiles,
   TaskAttachmentsField,
@@ -46,6 +52,7 @@ interface TaskListItem {
 
 export function TasksPage() {
   const { user, taxonomy, openAuthModal, locale } = useAuth();
+  const { showToast } = useToast();
   const isAr = locale === 'ar';
   const [tasks, setTasks] = useState<TaskListItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -185,24 +192,30 @@ export function TasksPage() {
       setDeadline(defaultFutureDeadline(14));
 
       if (failedUploads.length > 0) {
+        const msg = `تم نشر المهمة بنجاح (تم إرفاق ${uploadedCount} ملفات)، لكن تعذر رفع: ${failedUploads.join('، ')}`;
         setCreatedFeedback({
           taskId: created.task.id,
-          message: `تم نشر المهمة بنجاح (تم إرفاق ${uploadedCount} ملفات)، لكن تعذر رفع: ${failedUploads.join('، ')}`,
+          message: msg,
         });
+        showToast('warning', msg);
       } else {
+        const msg =
+          uploadedCount > 0
+            ? `تم نشر المهمة وإرفاق ${uploadedCount} ملفات بنجاح.`
+            : 'تم نشر المهمة التعليمية بنجاح.';
         setCreatedFeedback({
           taskId: created.task.id,
-          message:
-            uploadedCount > 0
-              ? `تم نشر المهمة وإرفاق ${uploadedCount} ملفات بنجاح.`
-              : 'تم نشر المهمة التعليمية بنجاح.',
+          message: msg,
         });
+        showToast('success', msg);
       }
 
       await loadTasks();
     } catch (err) {
       setUploadProgress(null);
-      setError(err instanceof Error ? err.message : 'تعذر نشر المهمة');
+      const errMsg = err instanceof Error ? err.message : 'تعذر نشر المهمة';
+      setError(errMsg);
+      showToast('error', errMsg);
     } finally {
       setSubmitting(false);
     }
@@ -222,7 +235,7 @@ export function TasksPage() {
           <button
             type="button"
             onClick={() => (user ? setShowCreate(true) : openAuthModal())}
-            className="btn-jusoor-primary px-4 py-2.5 text-xs sm:text-sm inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+            className="btn-jusoor-primary px-4 py-2.5 text-[15px] inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
           >
             <i className="bi bi-plus-lg" aria-hidden="true" />
             <span>{isAr ? 'نشر مهمة تعليمية جديدة' : 'Post New Task'}</span>
@@ -250,12 +263,12 @@ export function TasksPage() {
         )}
 
         {/* Filters */}
-        <div className="jusoor-card p-3 p-sm-4">
+        <div className="jusoor-card p-4 p-sm-5">
           <div className="row g-3">
             <div className="col-12 col-md-4">
               <div className="relative">
                 <i
-                  className="bi bi-search text-[#64748B] text-sm absolute start-3 top-1/2 -translate-y-1/2"
+                  className="bi bi-search text-[#64748B] text-[15px] absolute start-3.5 top-1/2 -translate-y-1/2"
                   aria-hidden="true"
                 />
                 <input
@@ -264,7 +277,7 @@ export function TasksPage() {
                   onChange={(e) => setQ(e.target.value)}
                   placeholder={isAr ? 'ابحث في المهام التعليمية...' : 'Search tasks...'}
                   aria-label={isAr ? 'ابحث في المهام' : 'Search tasks'}
-                  className="jusoor-input w-full ps-9 pe-3 py-2 text-sm"
+                  className="jusoor-input w-full ps-10 pe-3.5 py-2.5 text-[15px]"
                 />
               </div>
             </div>
@@ -273,7 +286,7 @@ export function TasksPage() {
                 value={fieldId}
                 onChange={(e) => setFieldId(e.target.value)}
                 aria-label={isAr ? 'تصفية حسب المجال' : 'Filter by field'}
-                className="jusoor-select w-full px-3 py-2 text-sm"
+                className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
               >
                 <option value="">{isAr ? 'كل المجالات' : 'All Fields'}</option>
                 {taxonomy?.fields.map((f) => (
@@ -288,7 +301,7 @@ export function TasksPage() {
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
                 aria-label={isAr ? 'تصفية حسب الحالة' : 'Filter by status'}
-                className="jusoor-select w-full px-3 py-2 text-sm"
+                className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
               >
                 <option value="">{isAr ? 'كل الحالات' : 'All Statuses'}</option>
                 {Object.entries(TASK_STATUS_LABELS_AR).map(([code, label]) => (
@@ -299,6 +312,28 @@ export function TasksPage() {
               </select>
             </div>
           </div>
+
+          {(q || fieldId || statusFilter) && (
+            <div className="mt-3.5 pt-3.5 border-t border-[#EDF2F7] flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span className="text-[#64748B]">
+                {isAr
+                  ? `عرض ${tasks.length} مهمة مطابقة للفلاتر الحالية`
+                  : `Showing ${tasks.length} matching tasks`}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setQ('');
+                  setFieldId('');
+                  setStatusFilter('');
+                }}
+                className="text-[#247BA0] hover:text-[#102A43] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <i className="bi bi-arrow-counterclockwise" aria-hidden="true" />
+                <span>{isAr ? 'مسح جميع الفلاتر' : 'Reset all filters'}</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Task List */}
@@ -322,7 +357,7 @@ export function TasksPage() {
                     setFieldId('');
                     setStatusFilter('');
                   }}
-                  className="btn-jusoor-outline px-4 py-2 text-xs cursor-pointer"
+                  className="btn-jusoor-outline px-4 py-2.5 text-[15px] cursor-pointer"
                 >
                   {isAr ? 'إعادة ضبط الفلاتر' : 'Reset Filters'}
                 </button>
@@ -330,96 +365,96 @@ export function TasksPage() {
             }
           />
         ) : (
-          <div className="space-y-3">
+          <StaggerGrid className="space-y-3.5">
             {tasks.map((task) => (
-              <Link
-                key={task.id}
-                to={`/tasks/${task.id}`}
-                className="jusoor-card jusoor-card-interactive block p-4 p-sm-5"
-              >
-                <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-                  <div className="space-y-2 flex-1 min-w-0">
-                    <div className="text-xs text-[#64748B] flex flex-wrap items-center gap-2">
-                      <span>{task.categoryNameAr}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{task.fieldNameAr}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-bold text-[#0F766E]">
-                        {TASK_STATUS_LABELS_AR[task.status] || task.status}
-                      </span>
-                    </div>
-                    <h2 className="font-display text-base sm:text-lg font-bold text-[#102A43] m-0">
-                      {task.title}
-                    </h2>
-                    <p className="text-xs sm:text-sm text-[#64748B] line-clamp-2 m-0 leading-relaxed">
-                      {task.description}
-                    </p>
-                    <div className="text-xs text-[#64748B] flex flex-wrap items-center gap-3 pt-1">
-                      <span>
-                        {isAr ? 'الطالب:' : 'Student:'} {task.studentName}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        {isAr ? 'المدة:' : 'Duration:'} {task.expectedDuration}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-mono-num">
-                        {isAr ? 'الموعد النهائي:' : 'Deadline:'} {task.deadline}
-                      </span>
-                      {(task.attachmentsCount ?? 0) > 0 && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="inline-flex items-center gap-1 font-semibold text-[#0F766E]">
-                            <i className="bi bi-paperclip" aria-hidden="true" />
-                            <span>
-                              {task.attachmentsCount} {isAr ? 'مرفقات' : 'attachments'}
+              <StaggerItem key={task.id}>
+                <Link
+                  to={`/tasks/${task.id}`}
+                  className="jusoor-card jusoor-card-interactive block p-4 p-sm-5"
+                >
+                  <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                    <div className="space-y-2.5 flex-1 min-w-0">
+                      <div className="text-sm text-[#64748B] flex flex-wrap items-center gap-2">
+                        <span>{task.categoryNameAr}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{task.fieldNameAr}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-bold text-[#0F766E]">
+                          {TASK_STATUS_LABELS_AR[task.status] || task.status}
+                        </span>
+                      </div>
+                      <h2 className="jusoor-card-title text-[#102A43] m-0">
+                        {task.title}
+                      </h2>
+                      <p className="text-[15px] text-[#475569] line-clamp-2 m-0 leading-relaxed">
+                        {task.description}
+                      </p>
+                      <div className="text-sm text-[#64748B] flex flex-wrap items-center gap-3 pt-1">
+                        <span>
+                          {isAr ? 'الطالب:' : 'Student:'} {task.studentName}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {isAr ? 'المدة:' : 'Duration:'} {task.expectedDuration}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono-num">
+                          {isAr ? 'الموعد النهائي:' : 'Deadline:'} {task.deadline}
+                        </span>
+                        {(task.attachmentsCount ?? 0) > 0 && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="inline-flex items-center gap-1 font-semibold text-[#247BA0]">
+                              <i className="bi bi-paperclip" aria-hidden="true" />
+                              <span>
+                                {task.attachmentsCount} {isAr ? 'مرفقات' : 'attachments'}
+                              </span>
                             </span>
-                          </span>
-                        </>
-                      )}
+                          </>
+                        )}
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="flex md:flex-col items-center md:items-end justify-between gap-2 shrink-0 md:text-end pt-3 md:pt-0 border-t md:border-t-0 border-[#EDF2F7]">
-                    <div className="font-mono-num text-xl font-bold text-[#102A43]">
-                      {formatVirtualCredits(task.budget, isAr ? 'ar' : 'en')}
-                    </div>
-                    <div className="text-xs font-semibold text-[#247BA0] tabular-nums">
-                      {task.offersCount} {isAr ? 'عروض مقدّمة' : 'offers'}
+                    <div className="flex md:flex-col items-center md:items-end justify-between gap-2.5 shrink-0 md:text-end pt-3 md:pt-0 border-t md:border-t-0 border-[#EDF2F7]">
+                      <div className="font-mono-num text-xl font-bold text-[#102A43]">
+                        {formatVirtualCredits(task.budget, isAr ? 'ar' : 'en')}
+                      </div>
+                      <div className="text-sm font-semibold text-[#247BA0] tabular-nums">
+                        {task.offersCount} {isAr ? 'عروض مقدّمة' : 'offers'}
+                      </div>
                     </div>
                   </div>
-                </div>
-              </Link>
+                </Link>
+              </StaggerItem>
             ))}
-          </div>
+          </StaggerGrid>
         )}
       </div>
 
       {/* Create Task Modal */}
-      {showCreate && (
-        <div
-          className="fixed inset-0 z-50 bg-[#102A43]/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="create-task-title"
-        >
-          <div className="jusoor-card w-full max-w-2xl p-5 sm:p-6 my-auto space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-[#DCE5F0]">
-              <h2
-                id="create-task-title"
-                className="font-display text-lg font-bold text-[#102A43] m-0"
-              >
-                نشر مهمة تعليمية جديدة
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowCreate(false)}
-                aria-label="إغلاق"
-                className="w-8 h-8 text-[#64748B] hover:bg-[#EEF4FA] rounded-lg inline-flex items-center justify-center cursor-pointer"
-              >
-                <i className="bi bi-x-lg" aria-hidden="true" />
-              </button>
-            </div>
+      <MotionModal
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        labelledBy="create-task-title"
+        maxWidthClass="max-w-2xl"
+      >
+        <div className="space-y-4">
+          <div className="flex items-center justify-between pb-3.5 border-b border-[#DCE5F0]">
+            <h2
+              id="create-task-title"
+              className="jusoor-card-title text-[#102A43] m-0"
+            >
+              نشر مهمة تعليمية جديدة
+            </h2>
+            <button
+              type="button"
+              onClick={() => setShowCreate(false)}
+              aria-label="إغلاق"
+              className="w-9 h-9 text-[#64748B] hover:bg-[#EAF4F8] hover:text-[#102A43] rounded-lg inline-flex items-center justify-center cursor-pointer transition-colors"
+            >
+              <i className="bi bi-x-lg" aria-hidden="true" />
+            </button>
+          </div>
 
             {error && (
               <StateBanner
@@ -429,9 +464,9 @@ export function TasksPage() {
               />
             )}
 
-            <form onSubmit={handleCreateTask} className="space-y-3">
+            <form onSubmit={handleCreateTask} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                <label className="block text-[15px] font-semibold text-[#172B4D] mb-1.5">
                   عنوان المهمة التعليمية
                 </label>
                 <input
@@ -440,11 +475,11 @@ export function TasksPage() {
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="مثال: أريد فهم قواعد البيانات وتطبيقها على مشروعي"
-                  className="jusoor-input w-full px-3 py-2 text-sm"
+                  className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                <label className="block text-[15px] font-semibold text-[#172B4D] mb-1.5">
                   اشرح المشكلة أو الهدف التعليمي بالتفصيل
                 </label>
                 <textarea
@@ -453,18 +488,18 @@ export function TasksPage() {
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="ما الذي تعرفه حالياً، وما العقبة التي تواجهك؟"
-                  className="jusoor-textarea w-full px-3 py-2 text-sm"
+                  className="jusoor-textarea w-full px-3.5 py-2.5 text-[15px]"
                 />
               </div>
-              <div className="row g-2.5">
+              <div className="row g-3">
                 <div className="col-12 col-sm-6">
-                  <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                  <label className="block text-[15px] font-semibold text-[#172B4D] mb-1.5">
                     تصنيف المهمة
                   </label>
                   <select
                     value={categoryId}
                     onChange={(e) => setCategoryId(e.target.value)}
-                    className="jusoor-select w-full px-3 py-2 text-sm"
+                    className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                   >
                     {taxonomy?.taskCategories.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -474,13 +509,13 @@ export function TasksPage() {
                   </select>
                 </div>
                 <div className="col-12 col-sm-6">
-                  <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                  <label className="block text-[15px] font-semibold text-[#172B4D] mb-1.5">
                     المجال
                   </label>
                   <select
                     value={taskFieldId}
                     onChange={(e) => setTaskFieldId(e.target.value)}
-                    className="jusoor-select w-full px-3 py-2 text-sm"
+                    className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                   >
                     {taxonomy?.fields.map((f) => (
                       <option key={f.id} value={f.id}>
@@ -490,9 +525,9 @@ export function TasksPage() {
                   </select>
                 </div>
               </div>
-              <div className="row g-2.5">
+              <div className="row g-3">
                 <div className="col-6 col-sm-4">
-                  <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                  <label className="block text-[15px] font-semibold text-[#172B4D] mb-1.5">
                     الميزانية (ج.م افتراضي)
                   </label>
                   <input
@@ -501,11 +536,11 @@ export function TasksPage() {
                     min="5"
                     value={budget}
                     onChange={(e) => setBudget(e.target.value)}
-                    className="jusoor-input w-full px-3 py-2 text-sm font-mono-num"
+                    className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
                   />
                 </div>
                 <div className="col-6 col-sm-4">
-                  <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                  <label className="block text-[15px] font-semibold text-[#172B4D] mb-1.5">
                     المدة المتوقعة
                   </label>
                   <input
@@ -513,11 +548,11 @@ export function TasksPage() {
                     required
                     value={expectedDuration}
                     onChange={(e) => setExpectedDuration(e.target.value)}
-                    className="jusoor-input w-full px-3 py-2 text-sm"
+                    className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                   />
                 </div>
                 <div className="col-12 col-sm-4">
-                  <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                  <label className="block text-[15px] font-semibold text-[#172B4D] mb-1.5">
                     الموعد النهائي
                   </label>
                   <input
@@ -525,19 +560,19 @@ export function TasksPage() {
                     required
                     value={deadline}
                     onChange={(e) => setDeadline(e.target.value)}
-                    className="jusoor-input w-full px-3 py-2 text-sm font-mono-num"
+                    className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
                   />
                 </div>
               </div>
-              <div className="row g-2.5">
+              <div className="row g-3">
                 <div className="col-12 col-sm-6">
-                  <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                  <label className="block text-[15px] font-semibold text-[#172B4D] mb-1.5">
                     طريقة التدريس المفضلة
                   </label>
                   <select
                     value={preferredMethod}
                     onChange={(e) => setPreferredMethod(e.target.value)}
-                    className="jusoor-select w-full px-3 py-2 text-sm"
+                    className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                   >
                     <option value="ONLINE">عن بُعد (أونلاين)</option>
                     <option value="HYBRID">مدمج</option>
@@ -545,7 +580,7 @@ export function TasksPage() {
                   </select>
                 </div>
                 <div className="col-12 col-sm-6">
-                  <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                  <label className="block text-[15px] font-semibold text-[#172B4D] mb-1.5">
                     المهارات المطلوبة
                   </label>
                   <input
@@ -553,7 +588,7 @@ export function TasksPage() {
                     value={requiredSkills}
                     onChange={(e) => setRequiredSkills(e.target.value)}
                     placeholder="مثال: SQL, React"
-                    className="jusoor-input w-full px-3 py-2 text-sm"
+                    className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                   />
                 </div>
               </div>
@@ -570,14 +605,13 @@ export function TasksPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="btn-jusoor-primary w-full py-2.5 text-sm cursor-pointer"
+                className="btn-jusoor-primary w-full py-2.5 text-[15px] cursor-pointer"
               >
                 {submitting ? 'جارٍ النشر ورفع المرفقات...' : 'نشر المهمة التعليمية'}
               </button>
             </form>
-          </div>
         </div>
-      )}
+      </MotionModal>
     </div>
   );
 }

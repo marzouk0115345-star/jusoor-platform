@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   apiFetch,
   formatVirtualCredits,
@@ -7,12 +8,18 @@ import {
   ROLE_LABELS_AR,
 } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { AdminCurriculumManager } from '../components/AdminCurriculumManager';
 import { AdminFinanceManager } from '../components/admin/AdminFinanceManager';
 import { PageHeader } from '../components/ui/PageHeader';
 import { StatCard } from '../components/ui/StatCard';
 import { StateBanner } from '../components/ui/StateBanner';
 import { EmptyState } from '../components/ui/EmptyState';
+import {
+  JUSOOR_TRANSITION,
+  StaggerGrid,
+  StaggerItem,
+} from '../components/ui/MotionPrimitives';
 
 interface AdminOverview {
   stats: {
@@ -90,6 +97,8 @@ interface AdminModerationData {
 
 export function AdminPage() {
   const { user, refreshTaxonomy, taxonomy, locale } = useAuth();
+  const { showToast } = useToast();
+  const reducedMotion = useReducedMotion();
   const isAr = locale === 'ar';
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [usersList, setUsersList] = useState<AdminUserRow[]>([]);
@@ -152,9 +161,9 @@ export function AdminPage() {
       method: 'PATCH',
       body: JSON.stringify({ accountStatus: next }),
     });
-    setFeedback(
-      `تم تحديث حالة ${u.fullName} إلى ${next === 'ACTIVE' ? 'نشط' : 'موقوف'}.`
-    );
+    const msg = `تم تحديث حالة ${u.fullName} إلى ${next === 'ACTIVE' ? 'نشط' : 'موقوف'}.`;
+    setFeedback(msg);
+    showToast('success', msg);
     await loadAdmin();
   };
 
@@ -163,7 +172,9 @@ export function AdminPage() {
       method: 'PATCH',
       body: JSON.stringify({ status }),
     });
-    setFeedback('تم تحديث حالة توثيق مقدّم الخدمة.');
+    const msg = 'تم تحديث حالة توثيق مقدّم الخدمة.';
+    setFeedback(msg);
+    showToast('success', msg);
     await loadAdmin();
   };
 
@@ -177,14 +188,15 @@ export function AdminPage() {
         method: 'PATCH',
         body: JSON.stringify({ status }),
       });
-      setFeedback(
-        `تم تحديث توثيق "${centerName}" إلى: ${getCenterVerificationLabelAr(status)}.`
-      );
+      const msg = `تم تحديث توثيق "${centerName}" إلى: ${getCenterVerificationLabelAr(status)}.`;
+      setFeedback(msg);
+      showToast('success', msg);
       await loadAdmin();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'تعذر تحديث حالة توثيق المركز.'
-      );
+      const msg =
+        err instanceof Error ? err.message : 'تعذر تحديث حالة توثيق المركز.';
+      setError(msg);
+      showToast('error', msg);
     }
   };
 
@@ -196,7 +208,9 @@ export function AdminPage() {
         resolutionNote: 'تمت المراجعة من فريق الإدارة',
       }),
     });
-    setFeedback('تم تحديث حالة البلاغ.');
+    const msg = 'تم تحديث حالة البلاغ.';
+    setFeedback(msg);
+    showToast('success', msg);
     await loadAdmin();
   };
 
@@ -209,7 +223,9 @@ export function AdminPage() {
     setNewFieldAr('');
     setNewFieldEn('');
     await refreshTaxonomy();
-    setFeedback('تمت إضافة المجال الجديد بنجاح دون الحاجة لتعديل الكود.');
+    const msg = 'تمت إضافة المجال الجديد بنجاح دون الحاجة لتعديل الكود.';
+    setFeedback(msg);
+    showToast('success', msg);
   };
 
   const handleUpdateCommission = async (e: React.FormEvent) => {
@@ -221,7 +237,9 @@ export function AdminPage() {
         value: commissionRate,
       }),
     });
-    setFeedback(`تم تحديث عمولة المنصة إلى ${commissionRate}%.`);
+    const msg = `تم تحديث عمولة المنصة إلى ${commissionRate}%.`;
+    setFeedback(msg);
+    showToast('success', msg);
     await loadAdmin();
   };
 
@@ -260,40 +278,40 @@ export function AdminPage() {
         )}
 
         {overview && (
-          <div className="row g-3">
-            <div className="col-6 col-lg-3">
+          <StaggerGrid className="row g-3">
+            <StaggerItem className="col-6 col-lg-3">
               <StatCard
                 label="المستخدمون (الحقيقيون)"
                 value={`${overview.stats.usersCount} (${overview.stats.realUsersCount})`}
                 icon="bi-people"
                 accent="navy"
               />
-            </div>
-            <div className="col-6 col-lg-3">
+            </StaggerItem>
+            <StaggerItem className="col-6 col-lg-3">
               <StatCard
                 label="الدورات / المهام"
                 value={`${overview.stats.coursesCount} / ${overview.stats.tasksCount}`}
                 icon="bi-journal-bookmark"
                 accent="blue"
               />
-            </div>
-            <div className="col-6 col-lg-3">
+            </StaggerItem>
+            <StaggerItem className="col-6 col-lg-3">
               <StatCard
                 label="البلاغات المفتوحة"
                 value={overview.stats.openReportsCount}
                 icon="bi-flag"
                 accent="amber"
               />
-            </div>
-            <div className="col-6 col-lg-3">
+            </StaggerItem>
+            <StaggerItem className="col-6 col-lg-3">
               <StatCard
                 label="حجم التداول الافتراضي / العمولة"
                 value={`${formatVirtualCredits(overview.stats.totalVolume)} / ${formatVirtualCredits(overview.stats.totalCommission)}`}
                 icon="bi-cash-stack"
                 accent="teal"
               />
-            </div>
-          </div>
+            </StaggerItem>
+          </StaggerGrid>
         )}
 
         {/* Dynamic Taxonomy & Commission Settings */}
@@ -301,9 +319,9 @@ export function AdminPage() {
           <div className="col-12 col-lg-6">
             <form
               onSubmit={handleAddField}
-              className="jusoor-card p-4 p-sm-5 space-y-3 h-full"
+              className="jusoor-card p-4 p-sm-5 space-y-3.5 h-full"
             >
-              <h2 className="font-display text-base font-bold text-[#102A43] m-0">
+              <h2 className="jusoor-card-title m-0">
                 إضافة مجال تعليمي جديد ({taxonomy?.fields.length ?? 0} مجال حالياً)
               </h2>
               <div className="row g-2.5">
@@ -314,7 +332,7 @@ export function AdminPage() {
                     placeholder="الاسم بالعربية (مثال: الروبوتات)"
                     value={newFieldAr}
                     onChange={(e) => setNewFieldAr(e.target.value)}
-                    className="jusoor-input w-full px-3 py-2 text-sm"
+                    className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                   />
                 </div>
                 <div className="col-12 col-sm-6">
@@ -324,13 +342,13 @@ export function AdminPage() {
                     placeholder="الاسم بالإنجليزية (Robotics)"
                     value={newFieldEn}
                     onChange={(e) => setNewFieldEn(e.target.value)}
-                    className="jusoor-input w-full px-3 py-2 text-sm"
+                    className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                   />
                 </div>
               </div>
               <button
                 type="submit"
-                className="btn-jusoor-primary px-4 py-2 text-xs cursor-pointer"
+                className="btn-jusoor-primary px-4 py-2 text-[15px] cursor-pointer"
               >
                 إضافة المجال
               </button>
@@ -340,9 +358,9 @@ export function AdminPage() {
           <div className="col-12 col-lg-6">
             <form
               onSubmit={handleUpdateCommission}
-              className="jusoor-card p-4 p-sm-5 space-y-3 h-full"
+              className="jusoor-card p-4 p-sm-5 space-y-3.5 h-full"
             >
-              <h2 className="font-display text-base font-bold text-[#102A43] m-0">
+              <h2 className="jusoor-card-title m-0">
                 إعدادات عمولة المنصة
               </h2>
               <div className="flex items-center gap-3">
@@ -352,13 +370,13 @@ export function AdminPage() {
                   max="50"
                   value={commissionRate}
                   onChange={(e) => setCommissionRate(e.target.value)}
-                  className="jusoor-input w-32 px-3 py-2 text-sm font-mono-num"
+                  className="jusoor-input w-32 px-3.5 py-2.5 text-[15px] font-mono-num"
                 />
-                <span className="text-sm text-[#64748B]">% من كل معاملة</span>
+                <span className="text-[15px] text-[#64748B]">% من كل معاملة</span>
               </div>
               <button
                 type="submit"
-                className="btn-jusoor-navy px-4 py-2 text-xs cursor-pointer"
+                className="btn-jusoor-navy px-4 py-2 text-[15px] cursor-pointer"
               >
                 حفظ نسبة العمولة
               </button>
@@ -369,10 +387,10 @@ export function AdminPage() {
         {/* Users Table */}
         <section className="jusoor-card p-4 p-sm-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-display text-lg font-bold text-[#102A43] m-0">
+            <h2 className="jusoor-section-title m-0">
               إدارة المستخدمين ({filteredUsers.length})
             </h2>
-            <div className="jusoor-tabs flex flex-wrap items-center gap-1 text-xs">
+            <div className="jusoor-tabs flex flex-wrap items-center gap-1 text-sm">
               {(
                 [
                   ['LIVE', 'الفعلي + التجريبي'],
@@ -385,7 +403,7 @@ export function AdminPage() {
                   key={val}
                   type="button"
                   onClick={() => setOriginFilter(val)}
-                  className={`jusoor-tab-btn px-3 py-1.5 text-xs cursor-pointer ${
+                  className={`jusoor-tab-btn px-3.5 py-2 text-sm cursor-pointer ${
                     originFilter === val ? 'is-active' : ''
                   }`}
                 >
@@ -395,65 +413,74 @@ export function AdminPage() {
             </div>
           </div>
 
-          <div className="table-responsive">
-            <table className="table table-hover table-jusoor text-xs">
-              <thead>
-                <tr>
-                  <th>الاسم</th>
-                  <th>البريد</th>
-                  <th>الأدوار</th>
-                  <th>التصنيف</th>
-                  <th>الحالة</th>
-                  <th>إجراء</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredUsers.map((u) => {
-                  const orig = u.recordOrigin || (u.isDemo ? 'DEMO' : 'REAL');
-                  return (
-                    <tr key={u.id}>
-                      <td className="font-bold text-[#102A43] whitespace-nowrap">
-                        {u.fullName}
-                      </td>
-                      <td className="font-mono-num text-[#64748B] whitespace-nowrap">
-                        {u.email}
-                      </td>
-                      <td className="text-[#64748B]">
-                        {u.roles.map((r) => ROLE_LABELS_AR[r] || r).join(' · ')}
-                      </td>
-                      <td className="text-[#64748B] whitespace-nowrap">
-                        {orig === 'QA_TEST'
-                          ? 'اختبار QA'
-                          : orig === 'DEMO'
-                          ? 'تجريبي'
-                          : 'حقيقي'}
-                      </td>
-                      <td className="font-bold whitespace-nowrap">
-                        <span
-                          className={
-                            u.accountStatus === 'ACTIVE'
-                              ? 'text-[#0F766E]'
-                              : 'text-[#991B1B]'
-                          }
-                        >
-                          {u.accountStatus === 'ACTIVE' ? 'نشط' : 'موقوف'}
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleUserStatus(u)}
-                          className="text-[#247BA0] font-semibold hover:underline cursor-pointer"
-                        >
-                          {u.accountStatus === 'ACTIVE' ? 'إيقاف' : 'تفعيل'}
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={originFilter}
+              initial={reducedMotion ? false : { opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reducedMotion ? undefined : { opacity: 0, y: -3 }}
+              transition={JUSOOR_TRANSITION.fast}
+              className="table-responsive"
+            >
+              <table className="table table-hover table-jusoor text-sm">
+                <thead>
+                  <tr>
+                    <th>الاسم</th>
+                    <th>البريد</th>
+                    <th>الأدوار</th>
+                    <th>التصنيف</th>
+                    <th>الحالة</th>
+                    <th>إجراء</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredUsers.map((u) => {
+                    const orig = u.recordOrigin || (u.isDemo ? 'DEMO' : 'REAL');
+                    return (
+                      <tr key={u.id}>
+                        <td className="font-bold text-[#102A43] whitespace-nowrap">
+                          {u.fullName}
+                        </td>
+                        <td className="font-mono-num text-[#64748B] whitespace-nowrap">
+                          {u.email}
+                        </td>
+                        <td className="text-[#64748B]">
+                          {u.roles.map((r) => ROLE_LABELS_AR[r] || r).join(' · ')}
+                        </td>
+                        <td className="text-[#64748B] whitespace-nowrap">
+                          {orig === 'QA_TEST'
+                            ? 'اختبار QA'
+                            : orig === 'DEMO'
+                            ? 'تجريبي'
+                            : 'حقيقي'}
+                        </td>
+                        <td className="font-bold whitespace-nowrap">
+                          <span
+                            className={
+                              u.accountStatus === 'ACTIVE'
+                                ? 'text-[#0F766E]'
+                                : 'text-[#991B1B]'
+                            }
+                          >
+                            {u.accountStatus === 'ACTIVE' ? 'نشط' : 'موقوف'}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleUserStatus(u)}
+                            className="text-[#247BA0] font-semibold hover:underline cursor-pointer text-[15px]"
+                          >
+                            {u.accountStatus === 'ACTIVE' ? 'إيقاف' : 'تفعيل'}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </motion.div>
+          </AnimatePresence>
         </section>
 
         {/* Verifications & Reports */}
@@ -461,19 +488,19 @@ export function AdminPage() {
           <div className="row g-4">
             <div className="col-12 col-lg-6">
               <div className="jusoor-card p-4 p-sm-5 space-y-3 h-full">
-                <h2 className="font-display text-base font-bold text-[#102A43] m-0">
+                <h2 className="jusoor-card-title m-0">
                   توثيق المعلّمين والخبراء
                 </h2>
-                <div className="divide-y divide-[#EDF2F7] text-xs">
+                <div className="divide-y divide-[#EDF2F7] text-sm">
                   {modData.providers
                     .filter((p) => (p.recordOrigin || 'REAL') !== 'QA_TEST')
                     .map((p) => (
                       <div
                         key={p.userId}
-                        className="py-2.5 flex items-center justify-between gap-2"
+                        className="py-3 flex items-center justify-between gap-2"
                       >
                         <div>
-                          <div className="font-bold text-[#102A43]">{p.fullName}</div>
+                          <div className="font-bold text-[#102A43] text-[15px]">{p.fullName}</div>
                           <div className="text-[#64748B]">
                             {ROLE_LABELS_AR[p.providerType] || p.providerType} ·{' '}
                             {({
@@ -488,7 +515,7 @@ export function AdminPage() {
                           <button
                             type="button"
                             onClick={() => handleVerifyProvider(p.userId, 'VERIFIED')}
-                            className="btn-jusoor-primary px-2.5 py-1 text-xs inline-flex items-center gap-1 cursor-pointer"
+                            className="btn-jusoor-primary px-3 py-1.5 text-[15px] inline-flex items-center gap-1.5 cursor-pointer"
                           >
                             <i className="bi bi-check-lg" aria-hidden="true" />
                             <span>توثيق</span>
@@ -496,7 +523,7 @@ export function AdminPage() {
                           <button
                             type="button"
                             onClick={() => handleVerifyProvider(p.userId, 'REJECTED')}
-                            className="btn-jusoor-outline px-2.5 py-1 text-xs inline-flex items-center gap-1 cursor-pointer"
+                            className="btn-jusoor-outline px-3 py-1.5 text-[15px] inline-flex items-center gap-1.5 cursor-pointer"
                           >
                             <i className="bi bi-x-circle" aria-hidden="true" />
                             <span>رفض</span>
@@ -510,10 +537,10 @@ export function AdminPage() {
 
             <div className="col-12 col-lg-6">
               <div className="jusoor-card p-4 p-sm-5 space-y-3 h-full">
-                <h2 className="font-display text-base font-bold text-[#102A43] m-0">
+                <h2 className="jusoor-card-title m-0">
                   توثيق المراكز التعليمية ({modData.centers.filter((c) => (c.recordOrigin || 'REAL') !== 'QA_TEST').length})
                 </h2>
-                <div className="divide-y divide-[#EDF2F7] text-xs">
+                <div className="divide-y divide-[#EDF2F7] text-sm">
                   {modData.centers
                     .filter((c) => (c.recordOrigin || 'REAL') !== 'QA_TEST')
                     .map((c) => (
@@ -524,7 +551,7 @@ export function AdminPage() {
                         <div className="min-w-0">
                           <Link
                             to={`/centers/${c.id}`}
-                            className="font-bold text-[#102A43] hover:text-[#247BA0] hover:underline"
+                            className="font-bold text-[15px] text-[#102A43] hover:text-[#247BA0] hover:underline"
                           >
                             {c.name}
                           </Link>
@@ -551,7 +578,7 @@ export function AdminPage() {
                               onClick={() =>
                                 void handleVerifyCenter(c.id, c.name, 'VERIFIED')
                               }
-                              className="btn-jusoor-primary px-2.5 py-1 text-xs inline-flex items-center gap-1 cursor-pointer"
+                              className="btn-jusoor-primary px-3 py-1.5 text-[15px] inline-flex items-center gap-1.5 cursor-pointer"
                             >
                               <i className="bi bi-patch-check-fill" aria-hidden="true" />
                               <span>توثيق كمركز موثوق</span>
@@ -562,7 +589,7 @@ export function AdminPage() {
                               onClick={() =>
                                 void handleVerifyCenter(c.id, c.name, 'PENDING')
                               }
-                              className="btn-jusoor-outline px-2.5 py-1 text-xs inline-flex items-center gap-1 cursor-pointer"
+                              className="btn-jusoor-outline px-3 py-1.5 text-[15px] inline-flex items-center gap-1.5 cursor-pointer"
                             >
                               <i className="bi bi-arrow-counterclockwise" aria-hidden="true" />
                               <span>إعادة للمراجعة</span>
@@ -574,7 +601,7 @@ export function AdminPage() {
                               onClick={() =>
                                 void handleVerifyCenter(c.id, c.name, 'REJECTED')
                               }
-                              className="px-2.5 py-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                              className="px-3 py-1.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2] text-[15px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                             >
                               <i className="bi bi-x-circle" aria-hidden="true" />
                               <span>رفض</span>
@@ -589,14 +616,14 @@ export function AdminPage() {
 
             <div className="col-12">
               <div className="jusoor-card p-4 p-sm-5 space-y-3">
-                <h2 className="font-display text-base font-bold text-[#102A43] m-0">
+                <h2 className="jusoor-card-title m-0">
                   البلاغات والشكاوى
                 </h2>
-                <div className="divide-y divide-[#EDF2F7] text-xs">
+                <div className="divide-y divide-[#EDF2F7] text-sm">
                   {modData.reports.map((r) => (
-                    <div key={r.id} className="py-2.5 space-y-1.5">
+                    <div key={r.id} className="py-3 space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-[#102A43]">
+                        <span className="font-bold text-[#102A43] text-[15px]">
                           {r.reason} (
                           {({
                             COURSE: 'دورة',
@@ -614,20 +641,20 @@ export function AdminPage() {
                           } as Record<string, string>)[r.status] || r.status}
                         </span>
                       </div>
-                      <p className="text-[#64748B] m-0">{r.details}</p>
+                      <p className="text-[15px] text-[#64748B] m-0">{r.details}</p>
                       {r.status === 'OPEN' && (
                         <div className="flex gap-2">
                           <button
                             type="button"
                             onClick={() => handleResolveReport(r.id, 'RESOLVED')}
-                            className="btn-jusoor-navy px-2.5 py-1 text-xs cursor-pointer"
+                            className="btn-jusoor-navy px-3.5 py-1.5 text-[15px] cursor-pointer"
                           >
                             معالجة وإغلاق
                           </button>
                           <button
                             type="button"
                             onClick={() => handleResolveReport(r.id, 'DISMISSED')}
-                            className="btn-jusoor-outline px-2.5 py-1 text-xs cursor-pointer"
+                            className="btn-jusoor-outline px-3.5 py-1.5 text-[15px] cursor-pointer"
                           >
                             تجاهل
                           </button>

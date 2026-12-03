@@ -2,10 +2,12 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { SafeImage } from '../components/SafeImage';
 import { PageHeader } from '../components/ui/PageHeader';
 import { StateBanner } from '../components/ui/StateBanner';
 import { EmptyState } from '../components/ui/EmptyState';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 
 interface ProfDevResponse {
   cv: {
@@ -91,6 +93,7 @@ interface AuthMeDetailsResponse {
 
 export function ProfilePage() {
   const { user, taxonomy, openAuthModal, refreshUser, locale } = useAuth();
+  const { showToast } = useToast();
   const isAr = locale === 'ar';
   const [profData, setProfData] = useState<ProfDevResponse | null>(null);
   const [ledger, setLedger] = useState<PaymentLedgerResponse | null>(null);
@@ -113,6 +116,11 @@ export function ProfilePage() {
   const [skillLevel, setSkillLevel] = useState('INTERMEDIATE');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: number;
+    title: string;
+  } | null>(null);
+  const [deletingProject, setDeletingProject] = useState(false);
 
   const loadData = useCallback(async () => {
     if (!user) return;
@@ -194,9 +202,13 @@ export function ProfilePage() {
         body: JSON.stringify({ fullName }),
       });
       await refreshUser();
-      setFeedback('تم تحديث بيانات الحساب.');
+      const msg = 'تم تحديث بيانات الحساب.';
+      setFeedback(msg);
+      showToast('success', msg);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر تحديث بيانات الحساب.');
+      const msg = err instanceof Error ? err.message : 'تعذر تحديث بيانات الحساب.';
+      setError(msg);
+      showToast('error', msg);
     }
   };
 
@@ -219,10 +231,14 @@ export function ProfilePage() {
           yearsExperience: Math.max(0, Math.min(70, Number(yearsExperience) || 0)),
         }),
       });
-      setFeedback('تم حفظ النبذة التعريفية (About Me) بنجاح.');
+      const msg = 'تم حفظ النبذة التعريفية (About Me) بنجاح.';
+      setFeedback(msg);
+      showToast('success', msg);
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر حفظ النبذة التعريفية.');
+      const msg = err instanceof Error ? err.message : 'تعذر حفظ النبذة التعريفية.';
+      setError(msg);
+      showToast('error', msg);
     } finally {
       setSavingBio(false);
     }
@@ -241,7 +257,9 @@ export function ProfilePage() {
         languagesJson: profData?.cv?.languagesJson || ['العربية'],
       }),
     });
-    setFeedback('تم حفظ السيرة الذاتية بنجاح.');
+    const msg = 'تم حفظ السيرة الذاتية بنجاح.';
+    setFeedback(msg);
+    showToast('success', msg);
     await loadData();
   };
 
@@ -258,13 +276,30 @@ export function ProfilePage() {
     setProjTitle('');
     setProjDesc('');
     setProjSkills('');
-    setFeedback('تمت إضافة العمل إلى معرض أعمالك.');
+    const msg = 'تمت إضافة العمل إلى معرض أعمالك.';
+    setFeedback(msg);
+    showToast('success', msg);
     await loadData();
   };
 
-  const handleDeleteProject = async (id: number) => {
-    await apiFetch(`/api/prof-dev/portfolio/${id}`, { method: 'DELETE' });
-    await loadData();
+  const handleDeleteProject = async () => {
+    if (!deleteTarget) return;
+    setDeletingProject(true);
+    try {
+      await apiFetch(`/api/prof-dev/portfolio/${deleteTarget.id}`, {
+        method: 'DELETE',
+      });
+      showToast('success', `تم حذف "${deleteTarget.title}" من معرض الأعمال.`);
+      setDeleteTarget(null);
+      await loadData();
+    } catch (err) {
+      showToast(
+        'error',
+        err instanceof Error ? err.message : 'تعذر حذف المشروع من المعرض.'
+      );
+    } finally {
+      setDeletingProject(false);
+    }
   };
 
   const handleAddSkill = async (e: React.FormEvent) => {
@@ -274,7 +309,9 @@ export function ProfilePage() {
       method: 'POST',
       body: JSON.stringify({ skillId: sid, proficiencyLevel: skillLevel }),
     });
-    setFeedback('تم تحديث مهاراتك.');
+    const msg = 'تم تحديث مهاراتك.';
+    setFeedback(msg);
+    showToast('success', msg);
     await loadData();
   };
 
@@ -293,13 +330,13 @@ export function ProfilePage() {
             {canEditInstructorBio && (
               <Link
                 to={`/instructors/${user.id}`}
-                className="btn-jusoor-outline px-3.5 py-2 text-xs whitespace-nowrap"
+                className="btn-jusoor-outline px-4 py-2 text-[15px] whitespace-nowrap"
               >
                 عرض ملفي العام كمدرّب
               </Link>
             )}
             {profData?.skillPassport && (
-              <div className="jusoor-subcard px-3.5 py-2 text-xs">
+              <div className="jusoor-subcard px-3.5 py-2 text-sm">
                 <div className="text-[#64748B]">جواز المهارات الرقمي</div>
                 <div className="font-mono-num font-bold text-[#0F766E]">
                   {profData.skillPassport.passportCode}
@@ -329,12 +366,12 @@ export function ProfilePage() {
         <div className="row g-4">
           {/* Left Column */}
           <div className="col-12 col-lg-6 space-y-4">
-            <form onSubmit={handleSaveName} className="jusoor-card p-4 p-sm-5 space-y-3">
-              <h2 className="font-display text-lg font-bold text-[#102A43] m-0">
+            <form onSubmit={handleSaveName} className="jusoor-card p-4 p-sm-5 space-y-3.5">
+              <h2 className="jusoor-card-title m-0">
                 بيانات الحساب
               </h2>
               <div>
-                <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                   الاسم الكامل
                 </label>
                 <input
@@ -342,38 +379,38 @@ export function ProfilePage() {
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="jusoor-input w-full px-3 py-2 text-sm"
+                  className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                 />
               </div>
               <button
                 type="submit"
-                className="btn-jusoor-navy px-4 py-2 text-xs cursor-pointer"
+                className="btn-jusoor-navy px-4 py-2 text-[15px] cursor-pointer"
               >
                 حفظ الاسم
               </button>
             </form>
 
             {centerMemberships.length > 0 && (
-              <div className="jusoor-card p-4 p-sm-5 space-y-3">
-                <h2 className="font-display text-base font-bold text-[#102A43] flex items-center gap-2 m-0">
+              <div className="jusoor-card p-4 p-sm-5 space-y-3.5">
+                <h2 className="jusoor-card-title flex items-center gap-2 m-0">
                   <i className="bi bi-building text-[#247BA0]" aria-hidden="true" />
                   <span>الانتماء للمراكز التعليمية والمسمى الوظيفي</span>
                 </h2>
-                <div className="divide-y divide-[#EDF2F7] text-xs">
+                <div className="divide-y divide-[#EDF2F7] text-sm">
                   {centerMemberships.map((m) => (
                     <div
                       key={m.id}
                       className="py-2.5 flex items-center justify-between gap-2"
                     >
                       <div>
-                        <div className="font-bold text-[#102A43]">
+                        <div className="font-bold text-[#102A43] text-[15px]">
                           {m.centerName}
                         </div>
                         <div className="text-[#64748B] mt-0.5" dir="auto">
                           {m.jobTitle?.trim() || m.memberRole}
                         </div>
                       </div>
-                      <span className="text-[#64748B]">
+                      <span className="text-[#64748B] font-medium">
                         {({
                           OWNER: 'مالك المركز',
                           MANAGER: 'مدير فرعي',
@@ -390,16 +427,16 @@ export function ProfilePage() {
             {canEditInstructorBio && (
               <form
                 onSubmit={handleSaveAboutMe}
-                className="jusoor-card p-4 p-sm-5 space-y-3"
+                className="jusoor-card p-4 p-sm-5 space-y-3.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-display text-lg font-bold text-[#102A43] flex items-center gap-2 m-0">
+                  <h2 className="jusoor-card-title flex items-center gap-2 m-0">
                     <i className="bi bi-person-check text-[#0F766E]" aria-hidden="true" />
                     <span>نبذة عني — About Me</span>
                   </h2>
                   <Link
                     to={`/instructors/${user.id}`}
-                    className="text-xs font-semibold text-[#0F766E] hover:underline"
+                    className="text-sm font-semibold text-[#0F766E] hover:underline"
                   >
                     معاينة الصفحة العامة
                   </Link>
@@ -407,7 +444,7 @@ export function ProfilePage() {
                 <div>
                   <label
                     htmlFor="instructor-headline"
-                    className="block text-xs font-semibold text-[#172B4D] mb-1"
+                    className="block text-sm font-semibold text-[#172B4D] mb-1.5"
                   >
                     المسمى المهني / التخصص
                   </label>
@@ -417,7 +454,7 @@ export function ProfilePage() {
                     value={bioHeadline}
                     onChange={(e) => setBioHeadline(e.target.value)}
                     placeholder="مثال: مدرّس تطوير واجهات أمامية React و TypeScript"
-                    className="jusoor-input w-full px-3 py-2 text-sm"
+                    className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                     dir="auto"
                   />
                 </div>
@@ -425,7 +462,7 @@ export function ProfilePage() {
                   <div className="col-12 col-sm-8">
                     <label
                       htmlFor="instructor-qualifications"
-                      className="block text-xs font-semibold text-[#172B4D] mb-1"
+                      className="block text-sm font-semibold text-[#172B4D] mb-1.5"
                     >
                       المؤهلات العلمية والشهادات
                     </label>
@@ -435,14 +472,14 @@ export function ProfilePage() {
                       value={qualifications}
                       onChange={(e) => setQualifications(e.target.value)}
                       placeholder="مثال: ماجستير هندسة البرمجيات"
-                      className="jusoor-input w-full px-3 py-2 text-sm"
+                      className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                       dir="auto"
                     />
                   </div>
                   <div className="col-12 col-sm-4">
                     <label
                       htmlFor="instructor-years-exp"
-                      className="block text-xs font-semibold text-[#172B4D] mb-1"
+                      className="block text-sm font-semibold text-[#172B4D] mb-1.5"
                     >
                       سنوات الخبرة
                     </label>
@@ -453,19 +490,19 @@ export function ProfilePage() {
                       max="70"
                       value={yearsExperience}
                       onChange={(e) => setYearsExperience(e.target.value)}
-                      className="jusoor-input w-full px-3 py-2 text-sm font-mono-num"
+                      className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
                     />
                   </div>
                 </div>
                 <div>
-                  <div className="flex items-center justify-between mb-1">
+                  <div className="flex items-center justify-between mb-1.5">
                     <label
                       htmlFor="instructor-about-me"
-                      className="block text-xs font-semibold text-[#172B4D]"
+                      className="block text-sm font-semibold text-[#172B4D]"
                     >
                       About Me — نبذة عني (السيرة المهنية للطلاب)
                     </label>
-                    <span className="text-[11px] font-mono-num text-[#64748B]">
+                    <span className="text-sm font-mono-num text-[#64748B]">
                       {aboutMeBio.length}/3000
                     </span>
                   </div>
@@ -476,27 +513,27 @@ export function ProfilePage() {
                     value={aboutMeBio}
                     onChange={(e) => setAboutMeBio(e.target.value)}
                     placeholder="عرّف الطلاب بنفسك: خلفيتك الأكاديمية، مؤهلاتك، سنوات خبرتك في التدريس، التخصصات والمواد التي تدرّسها، وأسلوبك التعليمي..."
-                    className="jusoor-textarea w-full px-3 py-2 text-sm"
+                    className="jusoor-textarea w-full px-3.5 py-2.5 text-[15px]"
                     dir="auto"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={savingBio}
-                  className="btn-jusoor-primary px-5 py-2 text-xs cursor-pointer"
+                  className="btn-jusoor-primary px-5 py-2.5 text-[15px] cursor-pointer"
                 >
                   {savingBio ? 'جارٍ الحفظ...' : 'حفظ النبذة التعريفية'}
                 </button>
               </form>
             )}
 
-            <form onSubmit={handleSaveCv} className="jusoor-card p-4 p-sm-5 space-y-3">
-              <h2 className="font-display text-lg font-bold text-[#102A43] flex items-center gap-2 m-0">
+            <form onSubmit={handleSaveCv} className="jusoor-card p-4 p-sm-5 space-y-3.5">
+              <h2 className="jusoor-card-title flex items-center gap-2 m-0">
                 <i className="bi bi-file-earmark-text text-[#247BA0]" aria-hidden="true" />
                 <span>منشئ السيرة الذاتية (CV Builder)</span>
               </h2>
               <div>
-                <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                   المسمى المهني
                 </label>
                 <input
@@ -505,11 +542,11 @@ export function ProfilePage() {
                   value={cvHeadline}
                   onChange={(e) => setCvHeadline(e.target.value)}
                   placeholder="مثال: مطوّر واجهات أمامية React & TypeScript"
-                  className="jusoor-input w-full px-3 py-2 text-sm"
+                  className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                   الملخص المهني
                 </label>
                 <textarea
@@ -518,12 +555,12 @@ export function ProfilePage() {
                   value={cvSummary}
                   onChange={(e) => setCvSummary(e.target.value)}
                   placeholder="ملخص خبراتك وأهدافك العملية..."
-                  className="jusoor-textarea w-full px-3 py-2 text-sm"
+                  className="jusoor-textarea w-full px-3.5 py-2.5 text-[15px]"
                 />
               </div>
               <button
                 type="submit"
-                className="btn-jusoor-primary px-5 py-2 text-xs cursor-pointer"
+                className="btn-jusoor-primary px-5 py-2.5 text-[15px] cursor-pointer"
               >
                 حفظ السيرة الذاتية
               </button>
@@ -531,16 +568,16 @@ export function ProfilePage() {
 
             {/* Skills */}
             <div className="jusoor-card p-4 p-sm-5 space-y-4">
-              <h2 className="font-display text-lg font-bold text-[#102A43] m-0">
+              <h2 className="jusoor-card-title m-0">
                 المهارات المسجلة ({profData?.skills.length ?? 0})
               </h2>
-              <div className="divide-y divide-[#EDF2F7] text-xs">
+              <div className="divide-y divide-[#EDF2F7] text-sm">
                 {profData?.skills.map((s) => (
                   <div
                     key={s.id}
-                    className="py-2 flex items-center justify-between"
+                    className="py-2.5 flex items-center justify-between"
                   >
-                    <span className="font-bold text-[#102A43]">
+                    <span className="font-bold text-[#102A43] text-[15px]">
                       {s.nameAr}
                     </span>
                     <span className="text-[#64748B]">
@@ -560,7 +597,7 @@ export function ProfilePage() {
                 <select
                   value={selectedSkillId}
                   onChange={(e) => setSelectedSkillId(e.target.value)}
-                  className="jusoor-select flex-1 px-3 py-2 text-xs"
+                  className="jusoor-select flex-1 px-3.5 py-2.5 text-[15px]"
                 >
                   {taxonomy?.skills.map((sk) => (
                     <option key={sk.id} value={sk.id}>
@@ -571,7 +608,7 @@ export function ProfilePage() {
                 <select
                   value={skillLevel}
                   onChange={(e) => setSkillLevel(e.target.value)}
-                  className="jusoor-select px-3 py-2 text-xs"
+                  className="jusoor-select px-3.5 py-2.5 text-[15px]"
                 >
                   <option value="BEGINNER">مبتدئ</option>
                   <option value="INTERMEDIATE">متوسط</option>
@@ -580,7 +617,7 @@ export function ProfilePage() {
                 </select>
                 <button
                   type="submit"
-                  className="btn-jusoor-navy px-3 py-2 text-xs cursor-pointer"
+                  className="btn-jusoor-navy px-4 py-2 text-[15px] cursor-pointer"
                 >
                   إضافة
                 </button>
@@ -591,7 +628,7 @@ export function ProfilePage() {
           {/* Right Column */}
           <div className="col-12 col-lg-6 space-y-4">
             <div className="jusoor-card p-4 p-sm-5 space-y-4">
-              <h2 className="font-display text-lg font-bold text-[#102A43] flex items-center gap-2 m-0">
+              <h2 className="jusoor-card-title flex items-center gap-2 m-0">
                 <i className="bi bi-briefcase text-[#247BA0]" aria-hidden="true" />
                 <span>معرض الأعمال ({profData?.portfolios.length ?? 0})</span>
               </h2>
@@ -599,7 +636,7 @@ export function ProfilePage() {
                 {profData?.portfolios.map((item) => (
                   <div
                     key={item.id}
-                    className="jusoor-subcard p-3 flex items-start gap-3"
+                    className="jusoor-subcard p-3.5 flex items-start gap-3"
                   >
                     <div className="w-20 h-16 rounded-lg overflow-hidden shrink-0 bg-[#EEF4FA]">
                       <SafeImage
@@ -610,23 +647,25 @@ export function ProfilePage() {
                       />
                     </div>
                     <div className="flex-1 min-w-0 space-y-1">
-                      <div className="text-sm font-bold text-[#102A43] truncate">
+                      <div className="text-base font-bold text-[#102A43] truncate">
                         {item.title}
                       </div>
-                      <p className="text-xs text-[#64748B] line-clamp-2 m-0">
+                      <p className="text-[15px] text-[#64748B] line-clamp-2 m-0">
                         {item.description}
                       </p>
                       {item.skillsSummary && (
-                        <div className="text-[11px] text-[#64748B]">
+                        <div className="text-sm text-[#64748B]">
                           {item.skillsSummary}
                         </div>
                       )}
                     </div>
                     <button
                       type="button"
-                      onClick={() => handleDeleteProject(item.id)}
+                      onClick={() =>
+                        setDeleteTarget({ id: item.id, title: item.title })
+                      }
                       aria-label={`حذف ${item.title}`}
-                      className="p-1.5 text-[#64748B] hover:text-[#DC2626] cursor-pointer"
+                      className="p-2 text-[#64748B] hover:text-[#DC2626] cursor-pointer"
                     >
                       <i className="bi bi-trash" aria-hidden="true" />
                     </button>
@@ -636,9 +675,9 @@ export function ProfilePage() {
 
               <form
                 onSubmit={handleAddProject}
-                className="pt-3 border-t border-[#DCE5F0] space-y-2.5"
+                className="pt-3 border-t border-[#DCE5F0] space-y-3"
               >
-                <div className="text-xs font-bold text-[#102A43]">
+                <div className="text-sm font-bold text-[#102A43]">
                   إضافة مشروع جديد للمعرض
                 </div>
                 <input
@@ -647,7 +686,7 @@ export function ProfilePage() {
                   placeholder="اسم المشروع"
                   value={projTitle}
                   onChange={(e) => setProjTitle(e.target.value)}
-                  className="jusoor-input w-full px-3 py-2 text-xs"
+                  className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                 />
                 <textarea
                   required
@@ -655,18 +694,18 @@ export function ProfilePage() {
                   placeholder="وصف المشروع ودورك فيه"
                   value={projDesc}
                   onChange={(e) => setProjDesc(e.target.value)}
-                  className="jusoor-textarea w-full px-3 py-2 text-xs"
+                  className="jusoor-textarea w-full px-3.5 py-2.5 text-[15px]"
                 />
                 <input
                   type="text"
                   placeholder="التقنيات المستخدمة (مثال: React · TypeScript)"
                   value={projSkills}
                   onChange={(e) => setProjSkills(e.target.value)}
-                  className="jusoor-input w-full px-3 py-2 text-xs"
+                  className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                 />
                 <button
                   type="submit"
-                  className="btn-jusoor-primary px-4 py-2 text-xs cursor-pointer"
+                  className="btn-jusoor-primary px-4 py-2 text-[15px] cursor-pointer"
                 >
                   إضافة للمعرض
                 </button>
@@ -675,22 +714,22 @@ export function ProfilePage() {
 
             {/* Certificates */}
             <div className="jusoor-card p-4 p-sm-5 space-y-3">
-              <h2 className="font-display text-base font-bold text-[#102A43] flex items-center gap-2 m-0">
+              <h2 className="jusoor-card-title flex items-center gap-2 m-0">
                 <i className="bi bi-award text-[#0F766E]" aria-hidden="true" />
                 <span>الشهادات المعتمدة ({profData?.certificates.length ?? 0})</span>
               </h2>
               {profData?.certificates.length === 0 ? (
-                <p className="text-xs text-[#64748B] m-0">
+                <p className="text-[15px] text-[#64748B] m-0">
                   ستصدر الشهادات تلقائياً عند إتمام 100% من دروس أي دورة.
                 </p>
               ) : (
-                <div className="divide-y divide-[#EDF2F7] text-xs">
+                <div className="divide-y divide-[#EDF2F7] text-sm">
                   {profData?.certificates.map((c) => (
                     <div
                       key={c.id}
-                      className="py-2 flex items-center justify-between gap-2"
+                      className="py-2.5 flex items-center justify-between gap-2"
                     >
-                      <span className="font-bold text-[#102A43]">
+                      <span className="font-bold text-[#102A43] text-[15px]">
                         {c.title}
                       </span>
                       <span className="font-mono-num text-[#0F766E]">
@@ -705,26 +744,26 @@ export function ProfilePage() {
             {/* Payments & Earnings Sandbox Ledger */}
             <div className="jusoor-card p-4 p-sm-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-base font-bold text-[#102A43] flex items-center gap-2 m-0">
+                <h2 className="jusoor-card-title flex items-center gap-2 m-0">
                   <i className="bi bi-wallet2 text-[#247BA0]" aria-hidden="true" />
                   <span>السجل المالي والعمولات</span>
                 </h2>
-                <span className="text-[11px] text-[#B45309] font-bold">
+                <span className="text-sm text-[#B45309] font-bold">
                   {ledger?.gatewayConfigured
                     ? 'بوابة دفع مفعلة'
                     : 'وضع التجربة المعلق (Sandbox)'}
                 </span>
               </div>
               {!ledger?.gatewayConfigured && (
-                <p className="text-xs text-[#64748B] m-0">
+                <p className="text-[15px] text-[#64748B] m-0">
                   بوابة الدفع الحقيقية بانتظار ضبط مفاتيح المزود؛ تُسجل المعاملات هنا بشفافية دون تنفيذ تحصيل مالي فعلي.
                 </p>
               )}
-              <div className="divide-y divide-[#EDF2F7] text-xs">
+              <div className="divide-y divide-[#EDF2F7] text-sm">
                 {ledger?.payments.map((p) => (
                   <div
                     key={p.id}
-                    className="py-2 flex items-center justify-between gap-2"
+                    className="py-2.5 flex items-center justify-between gap-2"
                   >
                     <div>
                       <div className="font-mono-num font-bold text-[#102A43]">
@@ -749,7 +788,7 @@ export function ProfilePage() {
                     </div>
                     <div className="text-end font-mono-num">
                       <div className="font-bold text-[#102A43]">${p.amount}</div>
-                      <div className="text-[11px] text-[#64748B]">
+                      <div className="text-sm text-[#64748B]">
                         عمولة ${p.commissionAmount}
                       </div>
                     </div>
@@ -760,6 +799,22 @@ export function ProfilePage() {
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="تأكيد حذف المشروع من المعرض"
+        description={
+          deleteTarget
+            ? `هل تريد حذف المشروع "${deleteTarget.title}" من معرض أعمالك؟ لا يمكن التراجع عن هذه الخطوة.`
+            : ''
+        }
+        confirmLabel="نعم، حذف المشروع"
+        cancelLabel="إبقاء المشروع"
+        tone="danger"
+        busy={deletingProject}
+        onConfirm={handleDeleteProject}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

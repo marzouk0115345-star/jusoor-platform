@@ -681,11 +681,11 @@ export function TeacherSessionManager({
     >
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h2 className="font-display text-lg sm:text-xl font-bold text-[#102A43] flex items-center gap-2 m-0">
+          <h2 className="jusoor-section-title flex items-center gap-2 m-0">
             <i className="bi bi-calendar2-check text-[#0F766E]" aria-hidden="true" />
             <span>إدارة الجلسات الفردية والجماعية وطلبات الحجز</span>
           </h2>
-          <p className="text-xs sm:text-sm text-[#64748B] mt-1 mb-0">
+          <p className="text-[15px] text-[#64748B] mt-1.5 mb-0">
             استعرض الجلسات الأونلاين والأوفلاين، وأدر طلبات الجلسات الفردية والجماعية والمواد المرتبطة بالمنهج.
           </p>
         </div>
@@ -700,7 +700,7 @@ export function TeacherSessionManager({
               setShowForm(true);
             }
           }}
-          className="btn-jusoor-primary px-4 py-2 text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer self-start lg:self-auto"
+          className="btn-jusoor-primary px-4 py-2 text-[15px] inline-flex items-center gap-1.5 cursor-pointer self-start lg:self-auto"
         >
           <i className={`bi ${showForm ? 'bi-x-lg' : 'bi-plus-lg'}`} aria-hidden="true" />
           <span>{showForm ? 'إغلاق النموذج' : 'إنشاء جلسة جديدة'}</span>
@@ -787,7 +787,7 @@ export function TeacherSessionManager({
             type="button"
             onClick={btn.onClick}
             data-testid={`teacher-tab-${btn.key}`}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
+            className={`px-3.5 py-2 text-sm font-semibold rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
               btn.active
                 ? 'bg-[#102A43] text-white border-[#102A43]'
                 : 'bg-[#F5F8FC] text-[#172B4D] border-[#DCE5F0] hover:border-[#247BA0]'
@@ -812,7 +812,7 @@ export function TeacherSessionManager({
           className="jusoor-subcard p-4 sm:p-5 space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-display text-base font-bold text-[#102A43] m-0">
+            <h3 className="jusoor-card-title m-0">
               {editingSessionId
                 ? 'تعديل بيانات الجلسة'
                 : 'نشر موعد فردي أو جلسة جماعية جديدة'}
@@ -823,7 +823,7 @@ export function TeacherSessionManager({
                   key={t}
                   type="button"
                   onClick={() => setSessionType(t)}
-                  className={`jusoor-tab-btn px-3 py-1.5 text-xs cursor-pointer ${
+                  className={`jusoor-tab-btn px-3.5 py-2 text-sm cursor-pointer ${
                     sessionType === t ? 'is-active' : ''
                   }`}
                 >
@@ -835,7 +835,7 @@ export function TeacherSessionManager({
 
           <div className="row g-3">
             <div className="col-12 col-lg-8">
-              <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+              <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                 عنوان الجلسة *
               </label>
               <input
@@ -848,14 +848,14 @@ export function TeacherSessionManager({
                     ? 'مثال: جلسة فردية أونلاين لمراجعة الوحدة الأولى'
                     : 'مثال: ورشة مراجعة جماعية شاملة'
                 }
-                className="jusoor-input w-full px-3 py-2 text-sm"
+                className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
               />
             </div>
 
             <div className="col-12 col-lg-4">
               <div className="row g-2">
                 <div className="col-6">
-                  <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                  <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                     السعر *
                   </label>
                   <input
@@ -865,17 +865,17 @@ export function TeacherSessionManager({
                     required
                     value={price}
                     onChange={(e) => setPrice(e.target.value)}
-                    className="jusoor-input w-full px-3 py-2 text-sm font-mono-num"
+                    className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
                   />
                 </div>
                 <div className="col-6">
-                  <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                  <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                     العملة
                   </label>
                   <select
                     value={currency}
                     onChange={(e) => setCurrency(e.target.value as 'EGP' | 'USD')}
-                    className="jusoor-select w-full px-3 py-2 text-sm"
+                    className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                   >
                     <option value="EGP">جنيه مصري (EGP)</option>
                     <option value="USD">دولار (USD)</option>
@@ -885,13 +885,13 @@ export function TeacherSessionManager({
             </div>
 
             <div className="col-12">
-              <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+              <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                 ربط بمادة من المراحل التعليمية المصرية (اختياري — يُظهر الجلسة في اكتشاف الطلاب)
               </label>
               <select
                 value={curriculumSubjectId}
                 onChange={(e) => setCurriculumSubjectId(e.target.value)}
-                className="jusoor-select w-full px-3 py-2 text-sm"
+                className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
               >
                 <option value="">
                   بدون ربط بمنهج صف محدد (استخدم التخصص العام بالأسفل)
@@ -912,13 +912,13 @@ export function TeacherSessionManager({
             {!curriculumSubjectId && (
               <>
                 <div className="col-12 col-md-6 col-lg-4">
-                  <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                  <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                     المادة / التخصص العام
                   </label>
                   <select
                     value={subjectId}
                     onChange={(e) => setSubjectId(e.target.value)}
-                    className="jusoor-select w-full px-3 py-2 text-sm"
+                    className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                   >
                     <option value="">عام / بدون مادة محددة</option>
                     {subjects.map((subj) => (
@@ -930,13 +930,13 @@ export function TeacherSessionManager({
                 </div>
 
                 <div className="col-12 col-md-6 col-lg-4">
-                  <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                  <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                     المرحلة الدراسية
                   </label>
                   <select
                     value={stageId}
                     onChange={(e) => setStageId(e.target.value)}
-                    className="jusoor-select w-full px-3 py-2 text-sm"
+                    className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                   >
                     <option value="">كل المراحل</option>
                     {stages.map((stg) => (
@@ -950,7 +950,7 @@ export function TeacherSessionManager({
             )}
 
             <div className="col-12 col-md-6 col-lg-4">
-              <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+              <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                 طريقة التقديم *
               </label>
               <select
@@ -958,7 +958,7 @@ export function TeacherSessionManager({
                 onChange={(e) =>
                   setDeliveryMode(e.target.value as 'ONLINE' | 'IN_PERSON')
                 }
-                className="jusoor-select w-full px-3 py-2 text-sm"
+                className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
               >
                 <option value="ONLINE">عن بُعد (أونلاين)</option>
                 <option value="IN_PERSON">حضوري (أوفلاين)</option>
@@ -966,7 +966,7 @@ export function TeacherSessionManager({
             </div>
 
             <div className="col-12 col-md-6 col-lg-4">
-              <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+              <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                 وقت البدء *
               </label>
               <input
@@ -974,12 +974,12 @@ export function TeacherSessionManager({
                 required
                 value={startTime}
                 onChange={(e) => setStartTime(e.target.value)}
-                className="jusoor-input w-full px-3 py-2 text-sm font-mono-num"
+                className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
               />
             </div>
 
             <div className="col-12 col-md-6 col-lg-4">
-              <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+              <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                 وقت الانتهاء *
               </label>
               <input
@@ -987,26 +987,26 @@ export function TeacherSessionManager({
                 required
                 value={endTime}
                 onChange={(e) => setEndTime(e.target.value)}
-                className="jusoor-input w-full px-3 py-2 text-sm font-mono-num"
+                className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
               />
             </div>
 
             <div className="col-12 col-md-6 col-lg-4">
-              <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+              <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                 آخر موعد للتسجيل (اختياري)
               </label>
               <input
                 type="datetime-local"
                 value={registrationDeadline}
                 onChange={(e) => setRegistrationDeadline(e.target.value)}
-                className="jusoor-input w-full px-3 py-2 text-sm font-mono-num"
+                className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
               />
             </div>
 
             {sessionType === 'GROUP' && (
               <>
                 <div className="col-6 col-md-3">
-                  <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                  <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                     السعة القصوى *
                   </label>
                   <input
@@ -1016,11 +1016,11 @@ export function TeacherSessionManager({
                     required
                     value={capacity}
                     onChange={(e) => setCapacity(Number(e.target.value))}
-                    className="jusoor-input w-full px-3 py-2 text-sm font-mono-num"
+                    className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
                   />
                 </div>
                 <div className="col-6 col-md-3">
-                  <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                  <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                     الحد الأدنى للطلاب
                   </label>
                   <input
@@ -1029,7 +1029,7 @@ export function TeacherSessionManager({
                     max={capacity}
                     value={minStudents}
                     onChange={(e) => setMinStudents(e.target.value)}
-                    className="jusoor-input w-full px-3 py-2 text-sm font-mono-num"
+                    className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
                   />
                 </div>
               </>
@@ -1037,7 +1037,7 @@ export function TeacherSessionManager({
 
             {deliveryMode === 'ONLINE' ? (
               <div className="col-12 col-lg-6">
-                <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                   رابط الجلسة (يظهر للمقبولين فقط)
                 </label>
                 <input
@@ -1045,17 +1045,17 @@ export function TeacherSessionManager({
                   value={meetingUrl}
                   onChange={(e) => setMeetingUrl(e.target.value)}
                   placeholder="https://meet.example.com/..."
-                  className="jusoor-input w-full px-3 py-2 text-sm font-mono-num"
+                  className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
                 />
               </div>
             ) : (
               <div className="col-12">
                 <div className="bg-white border border-[#DCE5F0] rounded-xl p-4 row g-3 m-0">
-                  <div className="col-12 text-xs font-bold text-[#102A43]">
+                  <div className="col-12 text-sm font-bold text-[#102A43]">
                     تفاصيل العنوان الحضوري (تظهر بوضوح للطلاب عند التصفح)
                   </div>
                   <div className="col-12 col-sm-6 col-lg-4">
-                    <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                    <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                       المحافظة *
                     </label>
                     <input
@@ -1064,11 +1064,11 @@ export function TeacherSessionManager({
                       value={governorate}
                       onChange={(e) => setGovernorate(e.target.value)}
                       placeholder="مثال: القاهرة"
-                      className="jusoor-input w-full px-3 py-2 text-xs"
+                      className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                     />
                   </div>
                   <div className="col-12 col-sm-6 col-lg-4">
-                    <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                    <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                       المدينة *
                     </label>
                     <input
@@ -1077,11 +1077,11 @@ export function TeacherSessionManager({
                       value={city}
                       onChange={(e) => setCity(e.target.value)}
                       placeholder="مثال: مدينة نصر"
-                      className="jusoor-input w-full px-3 py-2 text-xs"
+                      className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                     />
                   </div>
                   <div className="col-12 col-sm-6 col-lg-4">
-                    <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                    <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                       الحي / المنطقة
                     </label>
                     <input
@@ -1089,11 +1089,11 @@ export function TeacherSessionManager({
                       value={district}
                       onChange={(e) => setDistrict(e.target.value)}
                       placeholder="مثال: المنطقة السادسة"
-                      className="jusoor-input w-full px-3 py-2 text-xs"
+                      className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                     />
                   </div>
                   <div className="col-12 col-sm-6 col-lg-4">
-                    <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                    <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                       الشارع
                     </label>
                     <input
@@ -1101,11 +1101,11 @@ export function TeacherSessionManager({
                       value={streetName}
                       onChange={(e) => setStreetName(e.target.value)}
                       placeholder="مثال: 18 شارع عباس العقاد"
-                      className="jusoor-input w-full px-3 py-2 text-xs"
+                      className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                     />
                   </div>
                   <div className="col-12 col-sm-6 col-lg-4">
-                    <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                    <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                       اسم المبنى أو السنتر التعليمي
                     </label>
                     <input
@@ -1113,11 +1113,11 @@ export function TeacherSessionManager({
                       value={buildingOrCenterName}
                       onChange={(e) => setBuildingOrCenterName(e.target.value)}
                       placeholder="مثال: سنتر النخبة التعليمي"
-                      className="jusoor-input w-full px-3 py-2 text-xs"
+                      className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                     />
                   </div>
                   <div className="col-12 col-sm-6 col-lg-4">
-                    <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                    <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                       ملاحظات الوصول / القاعة
                     </label>
                     <input
@@ -1125,7 +1125,7 @@ export function TeacherSessionManager({
                       value={locationNotes}
                       onChange={(e) => setLocationNotes(e.target.value)}
                       placeholder="مثال: الدور الثالث - قاعة 4"
-                      className="jusoor-input w-full px-3 py-2 text-xs"
+                      className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                     />
                   </div>
                 </div>
@@ -1133,7 +1133,7 @@ export function TeacherSessionManager({
             )}
 
             <div className="col-12">
-              <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+              <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                 وصف الجلسة وأهدافها
               </label>
               <textarea
@@ -1141,7 +1141,7 @@ export function TeacherSessionManager({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="اشرح باختصار ما سيتعلمه الطالب في هذه الجلسة..."
-                className="jusoor-textarea w-full px-3 py-2 text-sm"
+                className="jusoor-textarea w-full px-3.5 py-2.5 text-[15px]"
               />
             </div>
           </div>
@@ -1150,7 +1150,7 @@ export function TeacherSessionManager({
             <button
               type="submit"
               disabled={savingSession}
-              className="btn-jusoor-primary px-5 py-2.5 text-xs sm:text-sm cursor-pointer"
+              className="btn-jusoor-primary px-5 py-2.5 text-[15px] cursor-pointer"
             >
               {savingSession
                 ? 'جاري الحفظ...'
@@ -1164,7 +1164,7 @@ export function TeacherSessionManager({
                 setShowForm(false);
                 resetForm();
               }}
-              className="btn-jusoor-outline px-4 py-2.5 text-xs sm:text-sm cursor-pointer"
+              className="btn-jusoor-outline px-4 py-2.5 text-[15px] cursor-pointer"
             >
               إلغاء
             </button>
@@ -1175,7 +1175,7 @@ export function TeacherSessionManager({
       {/* Tab 1: Teacher's Sessions */}
       {activeTab === 'SESSIONS' && (
         <div className="space-y-4">
-          <div className="jusoor-subcard p-3 row g-2.5 m-0">
+          <div className="jusoor-subcard p-3.5 row g-2.5 m-0">
             <div className="col-12 col-sm-8">
               <input
                 type="text"
@@ -1183,7 +1183,7 @@ export function TeacherSessionManager({
                 onChange={(e) => setSessionSearch(e.target.value)}
                 placeholder="ابحث بعنوان الجلسة، الصف، أو العنوان..."
                 aria-label="بحث في جلسات المعلم"
-                className="jusoor-input w-full px-3 py-2 text-xs"
+                className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
               />
             </div>
             <div className="col-12 col-sm-4">
@@ -1191,7 +1191,7 @@ export function TeacherSessionManager({
                 value={sessionSubjectFilter}
                 onChange={(e) => setSessionSubjectFilter(e.target.value)}
                 aria-label="تصفية الجلسات بالمادة"
-                className="jusoor-select w-full px-3 py-2 text-xs"
+                className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
               >
                 <option value="">كل المواد</option>
                 {subjects.map((subj) => (
@@ -1227,8 +1227,8 @@ export function TeacherSessionManager({
                       }`}
                     >
                       <div className="space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <span className="font-semibold text-[#102A43] inline-flex items-center gap-1">
+                        <div className="flex flex-wrap items-center gap-2 text-sm">
+                          <span className="font-semibold text-[#102A43] inline-flex items-center gap-1.5">
                             <i
                               className={`bi ${
                                 s.sessionType === 'ONE_TO_ONE'
@@ -1259,11 +1259,11 @@ export function TeacherSessionManager({
                           </span>
                         </div>
 
-                        <div className="font-display text-sm sm:text-base font-bold text-[#102A43]">
+                        <div className="font-display text-base sm:text-lg font-bold text-[#102A43]">
                           {s.title}
                         </div>
                         {(s.subjectNameAr || s.gradeNameAr) && (
-                          <div className="text-xs text-[#247BA0] font-semibold">
+                          <div className="text-sm text-[#247BA0] font-semibold">
                             {[
                               s.subjectNameAr,
                               s.gradeNameAr,
@@ -1275,7 +1275,7 @@ export function TeacherSessionManager({
                           </div>
                         )}
                         {isOffline && s.location && (
-                          <div className="text-xs text-[#64748B] flex items-center gap-1">
+                          <div className="text-sm text-[#64748B] flex items-center gap-1.5">
                             <i className="bi bi-geo-alt shrink-0" aria-hidden="true" />
                             <span>
                               {s.location}
@@ -1287,7 +1287,7 @@ export function TeacherSessionManager({
                           </div>
                         )}
 
-                        <div className="text-xs text-[#64748B] flex flex-wrap items-center gap-3 font-mono-num">
+                        <div className="text-sm text-[#64748B] flex flex-wrap items-center gap-3 font-mono-num">
                           <span>
                             {formatSessionDateRange(s.startTime, s.endTime)}
                           </span>
@@ -1307,7 +1307,7 @@ export function TeacherSessionManager({
                         <button
                           type="button"
                           onClick={() => setViewingDetailsSession(s)}
-                          className="btn-jusoor-outline px-3 py-1.5 text-xs inline-flex items-center gap-1 cursor-pointer"
+                          className="btn-jusoor-outline px-3.5 py-2 text-[15px] inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <i className="bi bi-info-circle" aria-hidden="true" />
                           <span>التفاصيل</span>
@@ -1315,7 +1315,7 @@ export function TeacherSessionManager({
                         <button
                           type="button"
                           onClick={() => handleViewAcceptedStudents(s)}
-                          className="btn-jusoor-outline px-3 py-1.5 text-xs cursor-pointer"
+                          className="btn-jusoor-outline px-3.5 py-2 text-[15px] cursor-pointer"
                         >
                           الطلاب المقبولون ({s.acceptedCount})
                         </button>
@@ -1326,7 +1326,7 @@ export function TeacherSessionManager({
                               <button
                                 type="button"
                                 onClick={() => openEditForm(s)}
-                                className="btn-jusoor-outline px-3 py-1.5 text-xs inline-flex items-center gap-1 cursor-pointer"
+                                className="btn-jusoor-outline px-3.5 py-2 text-[15px] inline-flex items-center gap-1.5 cursor-pointer"
                               >
                                 <i className="bi bi-pencil-square" aria-hidden="true" />
                                 <span>تعديل</span>
@@ -1336,7 +1336,7 @@ export function TeacherSessionManager({
                                 onClick={() =>
                                   handleSessionAction(s.id, 'complete')
                                 }
-                                className="btn-jusoor-navy px-3 py-1.5 text-xs cursor-pointer"
+                                className="btn-jusoor-navy px-3.5 py-2 text-[15px] cursor-pointer"
                               >
                                 إتمام
                               </button>
@@ -1345,7 +1345,7 @@ export function TeacherSessionManager({
                                 onClick={() =>
                                   handleSessionAction(s.id, 'cancel')
                                 }
-                                className="px-3 py-1.5 border border-[#FECACA] text-[#991B1B] hover:bg-[#FEF2F2] text-xs font-semibold rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                                className="px-3.5 py-2 border border-[#FECACA] text-[#991B1B] hover:bg-[#FEF2F2] text-[15px] font-semibold rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
                               >
                                 <i className="bi bi-slash-circle" aria-hidden="true" />
                                 <span>إلغاء</span>
@@ -1359,7 +1359,7 @@ export function TeacherSessionManager({
               </div>
 
               {totalSessionPages > 1 && (
-                <div className="flex items-center justify-between text-xs text-[#64748B] pt-1">
+                <div className="flex items-center justify-between text-sm text-[#64748B] pt-1">
                   <span className="tabular-nums">
                     صفحة {sessionPage} من {totalSessionPages} (إجمالي{' '}
                     {filteredLocalSessions.length} جلسة)
@@ -1369,7 +1369,7 @@ export function TeacherSessionManager({
                       type="button"
                       disabled={sessionPage <= 1}
                       onClick={() => setSessionPage((p) => Math.max(1, p - 1))}
-                      className="btn-jusoor-outline px-3 py-1.5 text-xs disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
+                      className="btn-jusoor-outline px-3.5 py-2 text-[15px] disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <i className="bi bi-chevron-right" aria-hidden="true" />
                       <span>السابق</span>
@@ -1380,7 +1380,7 @@ export function TeacherSessionManager({
                       onClick={() =>
                         setSessionPage((p) => Math.min(totalSessionPages, p + 1))
                       }
-                      className="btn-jusoor-outline px-3 py-1.5 text-xs disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
+                      className="btn-jusoor-outline px-3.5 py-2 text-[15px] disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <span>التالي</span>
                       <i className="bi bi-chevron-left" aria-hidden="true" />
@@ -1396,13 +1396,13 @@ export function TeacherSessionManager({
       {/* Tab 2: Incoming Requests */}
       {activeTab === 'REQUESTS' && (
         <div className="space-y-4" data-testid="teacher-requests-panel">
-          <div className="jusoor-subcard p-3 row g-2.5 m-0">
+          <div className="jusoor-subcard p-3.5 row g-2.5 m-0">
             <div className="col-12 col-sm-6 col-lg-3">
               <select
                 value={reqTypeFilter}
                 onChange={(e) => setReqTypeFilter(e.target.value)}
                 aria-label="تصفية بنوع الجلسة"
-                className="jusoor-select w-full px-3 py-2 text-xs"
+                className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
               >
                 <option value="">كل أنواع الجلسات</option>
                 <option value="ONE_TO_ONE">طلبات الجلسات الفردية (1:1)</option>
@@ -1414,7 +1414,7 @@ export function TeacherSessionManager({
                 value={reqStatusFilter}
                 onChange={(e) => setReqStatusFilter(e.target.value)}
                 aria-label="تصفية بحالة الطلب"
-                className="jusoor-select w-full px-3 py-2 text-xs"
+                className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
               >
                 <option value="">كل الحالات</option>
                 <option value="PENDING">بانتظار الموافقة</option>
@@ -1428,7 +1428,7 @@ export function TeacherSessionManager({
                 value={reqSubjectFilter}
                 onChange={(e) => setReqSubjectFilter(e.target.value)}
                 aria-label="تصفية بالمادة"
-                className="jusoor-select w-full px-3 py-2 text-xs"
+                className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
               >
                 <option value="">كل المواد</option>
                 {subjects.map((subj) => (
@@ -1444,7 +1444,7 @@ export function TeacherSessionManager({
                 value={reqDateFilter}
                 onChange={(e) => setReqDateFilter(e.target.value)}
                 aria-label="تصفية بالتاريخ"
-                className="jusoor-input w-full px-3 py-2 text-xs font-mono-num"
+                className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
               />
             </div>
           </div>
@@ -1463,7 +1463,7 @@ export function TeacherSessionManager({
                   className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
                 >
                   <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
                       <span className="font-semibold text-[#102A43]">
                         {SESSION_TYPE_LABELS_AR[r.sessionType]}
                       </span>
@@ -1502,16 +1502,16 @@ export function TeacherSessionManager({
                       )}
                     </div>
 
-                    <div className="text-sm font-bold text-[#102A43]">
+                    <div className="text-base font-bold text-[#102A43]">
                       الطالب: {r.student.fullName}
                       {r.student.stageNameAr && (
-                        <span className="text-xs font-normal text-[#64748B] mr-2">
+                        <span className="text-sm font-normal text-[#64748B] mr-2">
                           ({r.student.stageNameAr})
                         </span>
                       )}
                     </div>
 
-                    <div className="text-xs text-[#172B4D] flex flex-wrap items-center gap-2">
+                    <div className="text-sm text-[#172B4D] flex flex-wrap items-center gap-2">
                       <span>
                         الجلسة: <strong className="font-semibold">{r.sessionTitle}</strong>
                       </span>
@@ -1530,19 +1530,19 @@ export function TeacherSessionManager({
                     </div>
 
                     {isOfflineDeliveryMode(r.deliveryMode) && r.location && (
-                      <div className="text-xs text-[#64748B] flex items-center gap-1">
+                      <div className="text-sm text-[#64748B] flex items-center gap-1.5">
                         <i className="bi bi-geo-alt text-[#0F766E] shrink-0" aria-hidden="true" />
                         <span>{r.location}</span>
                       </div>
                     )}
 
                     {r.student.learningGoal && (
-                      <p className="text-xs text-[#64748B] m-0">
+                      <p className="text-sm text-[#64748B] m-0">
                         هدف الطالب: {r.student.learningGoal}
                       </p>
                     )}
                     {r.notes && (
-                      <p className="text-xs text-[#172B4D] jusoor-subcard px-2.5 py-1.5 m-0">
+                      <p className="text-sm text-[#172B4D] jusoor-subcard px-3 py-2 m-0">
                         رسالة الطالب: {r.notes}
                       </p>
                     )}
@@ -1556,7 +1556,7 @@ export function TeacherSessionManager({
                         onClick={() =>
                           setPendingDecision({ request: r, decision: 'accept' })
                         }
-                        className="btn-jusoor-primary px-3.5 py-2 text-xs inline-flex items-center gap-1 cursor-pointer"
+                        className="btn-jusoor-primary px-4 py-2 text-[15px] inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <i className="bi bi-check-circle" aria-hidden="true" />
                         <span>قبول</span>
@@ -1569,7 +1569,7 @@ export function TeacherSessionManager({
                         onClick={() =>
                           setPendingDecision({ request: r, decision: 'reject' })
                         }
-                        className="px-3.5 py-2 border border-[#FECACA] text-[#991B1B] hover:bg-[#FEF2F2] text-xs font-semibold rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                        className="px-4 py-2 border border-[#FECACA] text-[#991B1B] hover:bg-[#FEF2F2] text-[15px] font-semibold rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <i className="bi bi-x-circle" aria-hidden="true" />
                         <span>
@@ -1593,13 +1593,13 @@ export function TeacherSessionManager({
             className="jusoor-subcard p-4 row g-3 align-items-end m-0"
           >
             <div className="col-12 col-sm-3">
-              <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+              <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                 اليوم
               </label>
               <select
                 value={newDay}
                 onChange={(e) => setNewDay(Number(e.target.value))}
-                className="jusoor-select w-full px-3 py-2 text-sm"
+                className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
               >
                 {Object.entries(WEEKDAY_LABELS_AR).map(([dayIdx, label]) => (
                   <option key={dayIdx} value={dayIdx}>
@@ -1609,7 +1609,7 @@ export function TeacherSessionManager({
               </select>
             </div>
             <div className="col-6 col-sm-3">
-              <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+              <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                 من الساعة
               </label>
               <input
@@ -1617,11 +1617,11 @@ export function TeacherSessionManager({
                 required
                 value={newAvailStart}
                 onChange={(e) => setNewAvailStart(e.target.value)}
-                className="jusoor-input w-full px-3 py-2 text-sm font-mono-num"
+                className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
               />
             </div>
             <div className="col-6 col-sm-3">
-              <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+              <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                 إلى الساعة
               </label>
               <input
@@ -1629,13 +1629,13 @@ export function TeacherSessionManager({
                 required
                 value={newAvailEnd}
                 onChange={(e) => setNewAvailEnd(e.target.value)}
-                className="jusoor-input w-full px-3 py-2 text-sm font-mono-num"
+                className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
               />
             </div>
             <div className="col-12 col-sm-3">
               <button
                 type="submit"
-                className="btn-jusoor-navy w-full py-2 px-4 text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="btn-jusoor-navy w-full py-2.5 px-4 text-[15px] inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <i className="bi bi-clock" aria-hidden="true" />
                 <span>إضافة فترة</span>
@@ -1653,7 +1653,7 @@ export function TeacherSessionManager({
               {availability.map((rule, idx) => (
                 <div
                   key={`${rule.dayOfWeek}-${rule.startTime}-${idx}`}
-                  className="px-3 py-2 bg-[#E8F8F5] border border-[#99E2D8] rounded-lg text-xs text-[#0B4F4A] flex items-center gap-3"
+                  className="px-3.5 py-2 bg-[#E8F8F5] border border-[#99E2D8] rounded-lg text-sm text-[#0B4F4A] flex items-center gap-3"
                 >
                   <span className="font-semibold">
                     {WEEKDAY_LABELS_AR[rule.dayOfWeek]}
@@ -1664,7 +1664,7 @@ export function TeacherSessionManager({
                   <button
                     type="button"
                     onClick={() => handleRemoveAvailabilityRule(idx)}
-                    className="text-[#DC2626] hover:text-[#991B1B] font-bold cursor-pointer"
+                    className="text-[#DC2626] hover:text-[#991B1B] font-bold cursor-pointer text-base leading-none"
                     aria-label="حذف فترة التفرغ"
                   >
                     ×
@@ -1684,14 +1684,14 @@ export function TeacherSessionManager({
               onSubmit={handleAddTeachingAssignment}
               className="jusoor-subcard p-4 sm:p-5 space-y-4"
             >
-              <div className="text-sm font-bold text-[#102A43] flex items-center gap-2">
+              <div className="text-base font-bold text-[#102A43] flex items-center gap-2">
                 <i className="bi bi-book text-[#0F766E]" aria-hidden="true" />
                 <span>إضافة مادة وصف دراسي للتدريس</span>
               </div>
 
               <div className="row g-3">
                 <div className="col-12 col-sm-6 col-lg-3">
-                  <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                  <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                     النظام التعليمي *
                   </label>
                   <select
@@ -1704,7 +1704,7 @@ export function TeacherSessionManager({
                       setAssignPathwayId('');
                       setAssignCurriculumSubjectId('');
                     }}
-                    className="jusoor-select w-full px-3 py-2 text-xs"
+                    className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                   >
                     <option value="">اختر النظام...</option>
                     {currOverview.systems.map((sys) => (
@@ -1716,7 +1716,7 @@ export function TeacherSessionManager({
                 </div>
 
                 <div className="col-12 col-sm-6 col-lg-3">
-                  <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                  <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                     الصف الدراسي *
                   </label>
                   <select
@@ -1730,7 +1730,7 @@ export function TeacherSessionManager({
                       setAssignCurriculumSubjectId('');
                     }}
                     disabled={!assignSystemId}
-                    className="jusoor-select w-full px-3 py-2 text-xs disabled:opacity-60"
+                    className="jusoor-select w-full px-3.5 py-2.5 text-[15px] disabled:opacity-60"
                   >
                     <option value="">اختر الصف...</option>
                     {currOverview.grades
@@ -1750,7 +1750,7 @@ export function TeacherSessionManager({
                   (currOverview.grades.find((g) => g.id === assignGradeId)
                     ?.gradeNumber ?? 0) >= 2 && (
                     <div className="col-12 col-sm-6 col-lg-3">
-                      <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                      <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                         الشعبة (ثانوية عامة) *
                       </label>
                       <select
@@ -1760,7 +1760,7 @@ export function TeacherSessionManager({
                             e.target.value ? Number(e.target.value) : ''
                           )
                         }
-                        className="jusoor-select w-full px-3 py-2 text-xs"
+                        className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                       >
                         <option value="">اختر الشعبة...</option>
                         {currOverview.divisions
@@ -1781,7 +1781,7 @@ export function TeacherSessionManager({
                   (currOverview.grades.find((g) => g.id === assignGradeId)
                     ?.gradeNumber ?? 0) >= 2 && (
                     <div className="col-12 col-sm-6 col-lg-3">
-                      <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                      <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                         المسار (بكالوريا مصرية) *
                       </label>
                       <select
@@ -1791,7 +1791,7 @@ export function TeacherSessionManager({
                             e.target.value ? Number(e.target.value) : ''
                           )
                         }
-                        className="jusoor-select w-full px-3 py-2 text-xs"
+                        className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                       >
                         <option value="">اختر المسار...</option>
                         {currOverview.pathways
@@ -1806,7 +1806,7 @@ export function TeacherSessionManager({
                   )}
 
                 <div className="col-12 col-sm-6 col-lg-3">
-                  <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                  <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                     المادة المقررة *
                   </label>
                   <select
@@ -1817,7 +1817,7 @@ export function TeacherSessionManager({
                       )
                     }
                     disabled={assignCurrSubjOptions.length === 0}
-                    className="jusoor-select w-full px-3 py-2 text-xs disabled:opacity-60"
+                    className="jusoor-select w-full px-3.5 py-2.5 text-[15px] disabled:opacity-60"
                   >
                     <option value="">اختر المادة...</option>
                     {assignCurrSubjOptions.map((cs) => (
@@ -1829,7 +1829,7 @@ export function TeacherSessionManager({
                 </div>
 
                 <div className="col-12 col-sm-6 col-lg-3">
-                  <label className="block text-xs font-semibold text-[#172B4D] mb-1">
+                  <label className="block text-sm font-semibold text-[#172B4D] mb-1.5">
                     سعر الحصة (ج.م)
                   </label>
                   <input
@@ -1838,11 +1838,11 @@ export function TeacherSessionManager({
                     step="1"
                     value={assignHourlyRate}
                     onChange={(e) => setAssignHourlyRate(e.target.value)}
-                    className="jusoor-input w-full px-3 py-2 text-xs font-mono-num"
+                    className="jusoor-input w-full px-3.5 py-2.5 text-[15px] font-mono-num"
                   />
                 </div>
 
-                <div className="col-12 col-sm-6 col-lg-3 flex flex-wrap items-center gap-3 pt-sm-4 text-xs">
+                <div className="col-12 col-sm-6 col-lg-3 flex flex-wrap items-center gap-3 pt-sm-4 text-sm">
                   <label className="flex items-center gap-1.5 cursor-pointer">
                     <input
                       type="checkbox"
@@ -1861,14 +1861,14 @@ export function TeacherSessionManager({
                   </label>
                 </div>
 
-                <div className="col-12 col-lg-6 flex flex-wrap items-center gap-3 pt-lg-4 text-xs">
+                <div className="col-12 col-lg-6 flex flex-wrap items-center gap-3 pt-lg-4 text-sm">
                   <span className="text-[#64748B] font-semibold">
                     لغات الشرح:
                   </span>
                   {(['ar', 'en', 'fr'] as const).map((lang) => (
                     <label
                       key={lang}
-                      className="flex items-center gap-1 cursor-pointer"
+                      className="flex items-center gap-1.5 cursor-pointer"
                     >
                       <input
                         type="checkbox"
@@ -1894,7 +1894,7 @@ export function TeacherSessionManager({
               <button
                 type="submit"
                 disabled={!assignCurriculumSubjectId}
-                className="btn-jusoor-primary px-4 py-2 text-xs cursor-pointer"
+                className="btn-jusoor-primary px-4 py-2 text-[15px] cursor-pointer"
               >
                 حفظ المادة ضمن تخصصي التدريسي
               </button>
@@ -1914,15 +1914,15 @@ export function TeacherSessionManager({
                   className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div className="space-y-1">
-                    <div className="text-sm font-bold text-[#102A43]">
+                    <div className="text-base font-bold text-[#102A43]">
                       {a.subjectNameAr}
                     </div>
-                    <div className="text-xs text-[#247BA0] font-semibold">
+                    <div className="text-sm text-[#247BA0] font-semibold">
                       {a.systemNameAr} · {a.gradeNameAr}
                       {a.divisionNameAr ? ` · ${a.divisionNameAr}` : ''}
                       {a.pathwayNameAr ? ` · ${a.pathwayNameAr}` : ''}
                     </div>
-                    <div className="text-[11px] text-[#64748B]">
+                    <div className="text-sm text-[#64748B]">
                       لغات الشرح:{' '}
                       {(a.languagesOffered || [])
                         .map((l) => LANGUAGE_OF_INSTRUCTION_LABELS[l]?.ar || l)
@@ -1940,7 +1940,7 @@ export function TeacherSessionManager({
                   <button
                     type="button"
                     onClick={() => handleDeleteTeachingAssignment(a.id)}
-                    className="px-3 py-1.5 border border-[#FECACA] text-[#991B1B] hover:bg-[#FEF2F2] text-xs font-semibold rounded-lg inline-flex items-center gap-1 cursor-pointer self-start sm:self-center"
+                    className="px-3.5 py-2 border border-[#FECACA] text-[#991B1B] hover:bg-[#FEF2F2] text-[15px] font-semibold rounded-lg inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-center"
                   >
                     <i className="bi bi-trash3" aria-hidden="true" />
                     <span>إزالة</span>
@@ -1961,7 +1961,7 @@ export function TeacherSessionManager({
           data-testid="teacher-decision-confirm-modal"
         >
           <div className="jusoor-card w-full max-w-md p-5 sm:p-6 space-y-4">
-            <h3 className="font-display text-lg font-bold text-[#102A43] m-0">
+            <h3 className="jusoor-card-title m-0">
               {pendingDecision.decision === 'accept'
                 ? 'تأكيد قبول طلب الحجز'
                 : pendingDecision.request.status === 'ACCEPTED'
@@ -1969,7 +1969,7 @@ export function TeacherSessionManager({
                 : 'تأكيد رفض طلب الحجز'}
             </h3>
 
-            <dl className="jusoor-subcard p-3.5 text-xs space-y-1.5 text-[#172B4D] m-0">
+            <dl className="jusoor-subcard p-3.5 text-sm space-y-1.5 text-[#172B4D] m-0">
               <div>
                 <span className="text-[#64748B]">الطالب: </span>
                 <strong className="text-[#102A43]">
@@ -2013,7 +2013,7 @@ export function TeacherSessionManager({
               )}
             </dl>
 
-            <p className="text-xs text-[#64748B] leading-relaxed m-0">
+            <p className="text-[15px] text-[#64748B] leading-relaxed m-0">
               {pendingDecision.decision === 'accept'
                 ? pendingDecision.request.sessionType === 'ONE_TO_ONE'
                   ? 'سيتم حجز هذا الموعد الفردي للطالب وإغلاقه أمام الطلبات الأخرى وإشعار الطالب فوراً.'
@@ -2027,7 +2027,7 @@ export function TeacherSessionManager({
                 disabled={submittingDecision}
                 data-testid="confirm-decision-btn"
                 onClick={confirmAndExecuteRequestDecision}
-                className={`flex-1 py-2.5 text-white text-xs sm:text-sm font-semibold rounded-lg cursor-pointer disabled:opacity-60 ${
+                className={`flex-1 py-2.5 text-white text-[15px] font-semibold rounded-lg cursor-pointer disabled:opacity-60 ${
                   pendingDecision.decision === 'accept'
                     ? 'bg-[#0F766E] hover:bg-[#0B5D56]'
                     : 'bg-[#DC2626] hover:bg-[#B91C1C]'
@@ -2043,7 +2043,7 @@ export function TeacherSessionManager({
                 type="button"
                 disabled={submittingDecision}
                 onClick={() => setPendingDecision(null)}
-                className="btn-jusoor-outline px-4 py-2.5 text-xs sm:text-sm cursor-pointer"
+                className="btn-jusoor-outline px-4 py-2.5 text-[15px] cursor-pointer"
               >
                 تراجع
               </button>
@@ -2061,18 +2061,18 @@ export function TeacherSessionManager({
         >
           <div className="jusoor-card w-full max-w-lg p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold text-[#102A43] m-0">
+              <h3 className="jusoor-card-title m-0">
                 {viewingDetailsSession.title}
               </h3>
               <button
                 type="button"
                 onClick={() => setViewingDetailsSession(null)}
-                className="text-xs font-semibold text-[#64748B] hover:text-[#102A43] cursor-pointer"
+                className="text-sm font-semibold text-[#64748B] hover:text-[#102A43] cursor-pointer"
               >
                 إغلاق
               </button>
             </div>
-            <dl className="jusoor-subcard p-4 row g-3 text-xs m-0">
+            <dl className="jusoor-subcard p-4 row g-3 text-sm m-0">
               <div className="col-12 col-sm-6">
                 <dt className="text-[#64748B]">النوع والحالة</dt>
                 <dd className="font-semibold text-[#102A43] mt-0.5 mb-0">
@@ -2118,7 +2118,7 @@ export function TeacherSessionManager({
               )}
             </dl>
             {viewingDetailsSession.description && (
-              <p className="text-xs text-[#64748B] leading-relaxed m-0">
+              <p className="text-[15px] text-[#64748B] leading-relaxed m-0">
                 {viewingDetailsSession.description}
               </p>
             )}
@@ -2135,40 +2135,40 @@ export function TeacherSessionManager({
         >
           <div className="jusoor-card w-full max-w-lg p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold text-[#102A43] m-0">
+              <h3 className="jusoor-card-title m-0">
                 الطلاب المقبولون: {viewingStudentsSession.title}
               </h3>
               <button
                 type="button"
                 onClick={() => setViewingStudentsSession(null)}
-                className="text-xs font-semibold text-[#64748B] hover:text-[#102A43] cursor-pointer"
+                className="text-sm font-semibold text-[#64748B] hover:text-[#102A43] cursor-pointer"
               >
                 إغلاق
               </button>
             </div>
             {acceptedStudents.length === 0 ? (
-              <p className="text-sm text-[#64748B] py-4 text-center m-0">
+              <p className="text-[15px] text-[#64748B] py-4 text-center m-0">
                 لا يوجد طلاب مقبولون في هذه الجلسة بعد.
               </p>
             ) : (
               <div className="divide-y divide-[#EDF2F7] max-h-80 overflow-y-auto">
                 {acceptedStudents.map((st) => (
                   <div key={st.enrollmentId} className="py-3 space-y-1">
-                    <div className="text-sm font-bold text-[#102A43]">
+                    <div className="text-base font-bold text-[#102A43]">
                       {st.fullName}
                       {st.stageNameAr && (
-                        <span className="text-xs font-normal text-[#64748B] mr-2">
+                        <span className="text-sm font-normal text-[#64748B] mr-2">
                           ({st.stageNameAr})
                         </span>
                       )}
                     </div>
                     {st.learningGoal && (
-                      <p className="text-xs text-[#64748B] m-0">
+                      <p className="text-sm text-[#64748B] m-0">
                         {st.learningGoal}
                       </p>
                     )}
                     {st.notes && (
-                      <p className="text-xs text-[#0F766E] m-0">ملاحظة: {st.notes}</p>
+                      <p className="text-sm text-[#0F766E] m-0">ملاحظة: {st.notes}</p>
                     )}
                   </div>
                 ))}

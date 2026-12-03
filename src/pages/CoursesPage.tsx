@@ -8,6 +8,8 @@ import { StateBanner } from '../components/ui/StateBanner';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton';
 import { CourseEditorModal } from '../components/courses/CourseEditorModal';
+import { StaggerGrid, StaggerItem } from '../components/ui/MotionPrimitives';
+import { useToast } from '../context/ToastContext';
 
 interface CourseItem extends CourseCardData {
   status: string;
@@ -16,6 +18,7 @@ interface CourseItem extends CourseCardData {
 
 export function CoursesPage() {
   const { user, taxonomy, openAuthModal, locale } = useAuth();
+  const { showToast } = useToast();
   const isAr = locale === 'ar';
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -89,7 +92,7 @@ export function CoursesPage() {
               type="button"
               onClick={() => setShowCreate(true)}
               data-testid="courses-page-create-btn"
-              className="btn-jusoor-primary px-4 py-2.5 text-xs sm:text-sm inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+              className="btn-jusoor-primary px-4 py-2.5 text-[15px] inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
             >
               <i className="bi bi-plus-lg" aria-hidden="true" />
               <span>{isAr ? 'إضافة دورة جديدة' : 'Create Course'}</span>
@@ -98,7 +101,7 @@ export function CoursesPage() {
             <button
               type="button"
               onClick={openAuthModal}
-              className="btn-jusoor-outline px-4 py-2.5 text-xs sm:text-sm whitespace-nowrap cursor-pointer"
+              className="btn-jusoor-outline px-4 py-2.5 text-[15px] whitespace-nowrap cursor-pointer"
             >
               {isAr ? 'سجّل الدخول للتسجيل بالدورات' : 'Sign In to Enroll'}
             </button>
@@ -117,7 +120,7 @@ export function CoursesPage() {
             <div className="flex justify-end">
               <Link
                 to="/dashboard"
-                className="text-xs font-bold text-[#0F766E] hover:underline"
+                className="text-sm font-bold text-[#0F766E] hover:underline"
               >
                 إدارة دوراتي في لوحة التحكم
               </Link>
@@ -126,12 +129,12 @@ export function CoursesPage() {
         )}
 
         {/* Filters Bar */}
-        <div className="jusoor-card p-3 p-sm-4">
+        <div className="jusoor-card p-4 p-sm-5">
           <div className="row g-3">
             <div className="col-12 col-sm-6 col-lg-3">
               <div className="relative">
                 <i
-                  className="bi bi-search text-[#64748B] text-sm absolute start-3 top-1/2 -translate-y-1/2"
+                  className="bi bi-search text-[#64748B] text-[15px] absolute start-3.5 top-1/2 -translate-y-1/2"
                   aria-hidden="true"
                 />
                 <input
@@ -146,7 +149,7 @@ export function CoursesPage() {
                   aria-label={
                     isAr ? 'ابحث بعنوان الدورة أو المجال' : 'Search courses'
                   }
-                  className="jusoor-input w-full ps-9 pe-3 py-2 text-sm"
+                  className="jusoor-input w-full ps-10 pe-3.5 py-2.5 text-[15px]"
                 />
               </div>
             </div>
@@ -155,7 +158,7 @@ export function CoursesPage() {
                 value={fieldId}
                 onChange={(e) => setFieldId(e.target.value)}
                 aria-label={isAr ? 'تصفية حسب المجال' : 'Filter by field'}
-                className="jusoor-select w-full px-3 py-2 text-sm"
+                className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
               >
                 <option value="">{isAr ? 'كل المجالات' : 'All Fields'}</option>
                 {taxonomy?.fields.map((f) => (
@@ -170,7 +173,7 @@ export function CoursesPage() {
                 value={level}
                 onChange={(e) => setLevel(e.target.value)}
                 aria-label={isAr ? 'تصفية حسب المستوى' : 'Filter by level'}
-                className="jusoor-select w-full px-3 py-2 text-sm"
+                className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
               >
                 <option value="">{isAr ? 'كل المستويات' : 'All Levels'}</option>
                 <option value="BEGINNER">{isAr ? 'مبتدئ' : 'Beginner'}</option>
@@ -185,7 +188,7 @@ export function CoursesPage() {
                 value={priceType}
                 onChange={(e) => setPriceType(e.target.value)}
                 aria-label={isAr ? 'تصفية حسب السعر' : 'Filter by price'}
-                className="jusoor-select w-full px-3 py-2 text-sm"
+                className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
               >
                 <option value="">
                   {isAr ? 'الكل (مجاني ومدفوع)' : 'All Pricing'}
@@ -195,6 +198,29 @@ export function CoursesPage() {
               </select>
             </div>
           </div>
+
+          {(q || fieldId || level || priceType) && (
+            <div className="mt-3.5 pt-3.5 border-t border-[#EDF2F7] flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span className="text-[#64748B]">
+                {isAr
+                  ? `عرض ${courses.length} دورة مطابقة للفلاتر الحالية`
+                  : `Showing ${courses.length} matching courses`}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  handleQueryChange('');
+                  setFieldId('');
+                  setLevel('');
+                  setPriceType('');
+                }}
+                className="text-[#247BA0] hover:text-[#102A43] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                <i className="bi bi-arrow-counterclockwise" aria-hidden="true" />
+                <span>{isAr ? 'مسح جميع الفلاتر' : 'Reset all filters'}</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Results */}
@@ -223,7 +249,7 @@ export function CoursesPage() {
                     setLevel('');
                     setPriceType('');
                   }}
-                  className="btn-jusoor-outline px-4 py-2 text-xs cursor-pointer"
+                  className="btn-jusoor-outline px-4 py-2.5 text-[15px] cursor-pointer"
                 >
                   {isAr ? 'إعادة ضبط الفلاتر' : 'Reset Filters'}
                 </button>
@@ -231,13 +257,13 @@ export function CoursesPage() {
             }
           />
         ) : (
-          <div className="row g-3 g-md-4">
+          <StaggerGrid className="row g-3 g-md-4">
             {courses.map((course) => (
-              <div key={course.id} className="col-12 col-md-6 col-lg-4">
+              <StaggerItem key={course.id} className="col-12 col-md-6 col-lg-4">
                 <CourseCard course={course} locale={locale} />
-              </div>
+              </StaggerItem>
             ))}
-          </div>
+          </StaggerGrid>
         )}
       </div>
 
@@ -246,11 +272,12 @@ export function CoursesPage() {
         open={showCreate}
         onClose={() => setShowCreate(false)}
         onSaved={async (savedCourse) => {
-          setCreateMsg(
+          const msg =
             savedCourse.status === 'PUBLISHED'
               ? `تم نشر الدورة "${savedCourse.title}" بنجاح وهي متاحة الآن في سوق الدورات.`
-              : `تم حفظ الدورة "${savedCourse.title}" كمسودة. يمكنك استكمالها أو نشرها لاحقاً من لوحة التحكم.`
-          );
+              : `تم حفظ الدورة "${savedCourse.title}" كمسودة. يمكنك استكمالها أو نشرها لاحقاً من لوحة التحكم.`;
+          setCreateMsg(msg);
+          showToast('success', msg);
           await loadCourses();
         }}
       />

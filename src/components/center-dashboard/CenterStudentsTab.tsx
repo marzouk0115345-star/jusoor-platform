@@ -293,7 +293,7 @@ export function CenterStudentsTab({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="بحث باسم الطالب أو رقم الهاتف..."
-            className="jusoor-input px-3 py-2 text-xs sm:text-sm min-w-[200px] flex-1"
+            className="jusoor-input px-3.5 py-2.5 text-[15px] min-w-[200px] flex-1"
           />
           <select
             value={stageFilter}
@@ -302,7 +302,7 @@ export function CenterStudentsTab({
               setGradeFilter('');
             }}
             aria-label="تصفية حسب المرحلة"
-            className="jusoor-select px-3 py-2 text-xs sm:text-sm"
+            className="jusoor-select px-3.5 py-2.5 text-[15px]"
           >
             <option value="">كل المراحل</option>
             {stages.map((s) => (
@@ -315,7 +315,7 @@ export function CenterStudentsTab({
             value={gradeFilter}
             onChange={(e) => setGradeFilter(e.target.value)}
             aria-label="تصفية حسب الصف"
-            className="jusoor-select px-3 py-2 text-xs sm:text-sm"
+            className="jusoor-select px-3.5 py-2.5 text-[15px]"
           >
             <option value="">كل الصفوف</option>
             {filteredGradesForFilter.map((g) => (
@@ -327,7 +327,7 @@ export function CenterStudentsTab({
           <button
             type="submit"
             disabled={searching}
-            className="btn-jusoor-outline px-3.5 py-2 text-xs cursor-pointer"
+            className="btn-jusoor-outline px-4 py-2 text-[15px] cursor-pointer"
           >
             {searching ? 'جارٍ البحث...' : 'تطبيق الفلتر'}
           </button>
@@ -336,7 +336,7 @@ export function CenterStudentsTab({
         <button
           type="button"
           onClick={() => setShowRegister(true)}
-          className="btn-jusoor-primary px-4 py-2 text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer"
+          className="btn-jusoor-primary px-4 py-2 text-[15px] inline-flex items-center gap-1.5 cursor-pointer"
         >
           <i className="bi bi-person-plus" aria-hidden="true" />
           <span>تسجيل طالب جديد</span>
@@ -352,7 +352,7 @@ export function CenterStudentsTab({
             <button
               type="button"
               onClick={() => setShowRegister(true)}
-              className="btn-jusoor-primary px-4 py-2 text-xs cursor-pointer"
+              className="btn-jusoor-primary px-4 py-2 text-[15px] cursor-pointer"
             >
               + تسجيل أول طالب
             </button>
@@ -361,7 +361,7 @@ export function CenterStudentsTab({
       ) : (
         <div className="jusoor-card overflow-hidden">
           <div className="table-responsive">
-            <table className="table table-hover align-middle mb-0 text-xs sm:text-sm">
+            <table className="table table-jusoor table-hover align-middle mb-0 text-sm">
               <thead className="bg-[#F5F8FC] text-[#102A43]">
                 <tr>
                   <th className="py-3 px-3 font-bold">الطالب</th>
@@ -376,46 +376,46 @@ export function CenterStudentsTab({
                 {students.map((st) => (
                   <tr key={st.studentUserId}>
                     <td className="py-3 px-3">
-                      <div className="font-bold text-[#102A43]">{st.fullName}</div>
-                      <div className="text-[11px] text-[#64748B]" dir="ltr">
+                      <div className="text-[15px] font-bold text-[#102A43]">{st.fullName}</div>
+                      <div className="text-sm text-[#64748B]" dir="ltr">
                         {st.phone || st.email}
                       </div>
                     </td>
                     <td className="py-3 px-3">
-                      <div className="text-xs font-semibold text-[#172B4D]">
+                      <div className="text-sm font-semibold text-[#172B4D]">
                         {st.stageNameAr || 'غير محدد'}
                       </div>
                       {st.gradeNameAr && (
-                        <div className="text-[11px] text-[#64748B]">
+                        <div className="text-sm text-[#64748B]">
                           {st.gradeNameAr}
                         </div>
                       )}
                     </td>
                     <td className="py-3 px-3">
-                      <div className="text-xs font-semibold text-[#247BA0]">
+                      <div className="text-sm font-semibold text-[#247BA0]">
                         {st.enrolledCourses.length} دورات
                       </div>
                       {st.assignedTeachers.length > 0 && (
-                        <div className="text-[11px] text-[#64748B] truncate max-w-[200px]">
+                        <div className="text-sm text-[#64748B] truncate max-w-[200px]">
                           {st.assignedTeachers.map((t) => t.fullName).join('، ')}
                         </div>
                       )}
                     </td>
                     <td className="py-3 px-3">
-                      <div className="font-mono-num text-xs text-[#0F766E] font-semibold">
+                      <div className="font-mono-num text-sm text-[#0F766E] font-semibold">
                         حاضر: {st.attendanceSummary.present} · غائب:{' '}
                         {st.attendanceSummary.absent}
                       </div>
-                      <div className="text-[11px] text-[#64748B]">
+                      <div className="text-sm text-[#64748B]">
                         إجمالي السجلات: {st.attendanceSummary.total}
                       </div>
                     </td>
                     <td className="py-3 px-3">
-                      <div className="font-mono-num text-xs font-bold text-[#102A43]">
+                      <div className="font-mono-num text-sm font-bold text-[#102A43]">
                         مدفوع: {st.paymentsSummary.totalPaid.toFixed(2)}
                       </div>
                       {st.paymentsSummary.lastStatus && (
-                        <div className="text-[11px] text-[#64748B]">
+                        <div className="text-sm text-[#64748B]">
                           آخر حالة:{' '}
                           {PAYMENT_STATUS_LABELS_AR[st.paymentsSummary.lastStatus] ||
                             st.paymentsSummary.lastStatus}
@@ -426,7 +426,7 @@ export function CenterStudentsTab({
                       <button
                         type="button"
                         onClick={() => setSelectedStudentId(st.studentUserId)}
-                        className="btn-jusoor-outline px-3 py-1.5 text-xs cursor-pointer"
+                        className="btn-jusoor-outline px-3.5 py-1.5 text-[15px] cursor-pointer"
                       >
                         عرض السجل
                       </button>
@@ -448,23 +448,23 @@ export function CenterStudentsTab({
         >
           <div className="jusoor-card w-full max-w-xl p-4 sm:p-6 my-auto max-h-[92vh] overflow-y-auto space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-[#DCE5F0]">
-              <h3 className="font-display text-lg font-bold text-[#102A43] m-0">
+              <h3 className="jusoor-card-title text-[#102A43] m-0">
                 تسجيل طالب جديد في المركز
               </h3>
               <button
                 type="button"
                 onClick={() => setShowRegister(false)}
                 aria-label="إغلاق"
-                className="w-8 h-8 rounded-lg text-[#64748B] hover:bg-[#EEF4FA] inline-flex items-center justify-center cursor-pointer"
+                className="w-9 h-9 rounded-lg text-[#64748B] hover:bg-[#EEF4FA] inline-flex items-center justify-center cursor-pointer"
               >
                 <i className="bi bi-x-lg" aria-hidden="true" />
               </button>
             </div>
 
-            <form onSubmit={handleRegisterStudent} className="space-y-3">
+            <form onSubmit={handleRegisterStudent} className="space-y-3.5">
               <div className="row g-3">
                 <div className="col-12 col-sm-6">
-                  <label className="block text-xs font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     الاسم الكامل للطالب
                   </label>
                   <input
@@ -473,11 +473,11 @@ export function CenterStudentsTab({
                     value={regName}
                     onChange={(e) => setRegName(e.target.value)}
                     placeholder="مثال: مريم عبد الله"
-                    className="jusoor-input w-full px-3 py-2 text-sm"
+                    className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                   />
                 </div>
                 <div className="col-12 col-sm-6">
-                  <label className="block text-xs font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     رقم الهاتف
                   </label>
                   <input
@@ -486,12 +486,12 @@ export function CenterStudentsTab({
                     value={regPhone}
                     onChange={(e) => setRegPhone(e.target.value)}
                     placeholder="01012345678"
-                    className="jusoor-input w-full px-3 py-2 text-sm"
+                    className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                     dir="ltr"
                   />
                 </div>
                 <div className="col-12 col-sm-6">
-                  <label className="block text-xs font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     البريد الإلكتروني (اختياري)
                   </label>
                   <input
@@ -499,12 +499,12 @@ export function CenterStudentsTab({
                     value={regEmail}
                     onChange={(e) => setRegEmail(e.target.value)}
                     placeholder="student@example.com"
-                    className="jusoor-input w-full px-3 py-2 text-sm"
+                    className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                     dir="ltr"
                   />
                 </div>
                 <div className="col-12 col-sm-6">
-                  <label className="block text-xs font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     المرحلة التعليمية
                   </label>
                   <select
@@ -513,7 +513,7 @@ export function CenterStudentsTab({
                       setRegStageId(e.target.value);
                       setRegGradeId('');
                     }}
-                    className="jusoor-select w-full px-3 py-2 text-sm"
+                    className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                   >
                     <option value="">اختر المرحلة</option>
                     {stages.map((s) => (
@@ -524,13 +524,13 @@ export function CenterStudentsTab({
                   </select>
                 </div>
                 <div className="col-12 col-sm-6">
-                  <label className="block text-xs font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     الصف الدراسي (اختياري)
                   </label>
                   <select
                     value={regGradeId}
                     onChange={(e) => setRegGradeId(e.target.value)}
-                    className="jusoor-select w-full px-3 py-2 text-sm"
+                    className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                   >
                     <option value="">اختر الصف</option>
                     {regFilteredGrades.map((g) => (
@@ -541,13 +541,13 @@ export function CenterStudentsTab({
                   </select>
                 </div>
                 <div className="col-12 col-sm-6">
-                  <label className="block text-xs font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     تسجيل مباشر في دورة (اختياري)
                   </label>
                   <select
                     value={regCourseId}
                     onChange={(e) => setRegCourseId(e.target.value)}
-                    className="jusoor-select w-full px-3 py-2 text-sm"
+                    className="jusoor-select w-full px-3.5 py-2.5 text-[15px]"
                   >
                     <option value="">بدون تسجيل فوري</option>
                     {courses.map((c) => (
@@ -558,54 +558,54 @@ export function CenterStudentsTab({
                   </select>
                 </div>
                 <div className="col-12 col-sm-6">
-                  <label className="block text-xs font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     اسم ولي الأمر (اختياري)
                   </label>
                   <input
                     type="text"
                     value={regGuardianName}
                     onChange={(e) => setRegGuardianName(e.target.value)}
-                    className="jusoor-input w-full px-3 py-2 text-sm"
+                    className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                   />
                 </div>
                 <div className="col-12 col-sm-6">
-                  <label className="block text-xs font-bold text-[#102A43] mb-1">
+                  <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                     هاتف ولي الأمر (اختياري)
                   </label>
                   <input
                     type="tel"
                     value={regGuardianPhone}
                     onChange={(e) => setRegGuardianPhone(e.target.value)}
-                    className="jusoor-input w-full px-3 py-2 text-sm"
+                    className="jusoor-input w-full px-3.5 py-2.5 text-[15px]"
                     dir="ltr"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#102A43] mb-1">
+                <label className="block text-sm font-bold text-[#102A43] mb-1.5">
                   ملاحظات تعليمية
                 </label>
                 <textarea
                   rows={2}
                   value={regNotes}
                   onChange={(e) => setRegNotes(e.target.value)}
-                  className="jusoor-textarea w-full px-3 py-2 text-sm"
+                  className="jusoor-textarea w-full px-3.5 py-2.5 text-[15px]"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#DCE5F0]">
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#DCE5F0]">
                 <button
                   type="button"
                   onClick={() => setShowRegister(false)}
-                  className="btn-jusoor-outline px-4 py-2 text-xs cursor-pointer"
+                  className="btn-jusoor-outline px-4 py-2 text-[15px] cursor-pointer"
                 >
                   إلغاء
                 </button>
                 <button
                   type="submit"
                   disabled={regSubmitting}
-                  className="btn-jusoor-primary px-5 py-2 text-xs cursor-pointer disabled:opacity-60"
+                  className="btn-jusoor-primary px-5 py-2 text-[15px] cursor-pointer disabled:opacity-60"
                 >
                   {regSubmitting ? 'جارٍ التسجيل...' : 'تأكيد تسجيل الطالب'}
                 </button>
@@ -625,11 +625,11 @@ export function CenterStudentsTab({
           <div className="jusoor-card w-full max-w-4xl p-4 sm:p-6 my-auto max-h-[92vh] overflow-y-auto space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-[#DCE5F0]">
               <div>
-                <h3 className="font-display text-lg font-bold text-[#102A43] m-0">
+                <h3 className="jusoor-card-title text-[#102A43] m-0">
                   {detail?.student.fullName || 'سجل الطالب التفصيلي'}
                 </h3>
                 {detail && (
-                  <p className="text-xs text-[#64748B] m-0 mt-0.5" dir="ltr">
+                  <p className="text-sm text-[#64748B] m-0 mt-1" dir="ltr">
                     {detail.student.phone || detail.student.email}
                   </p>
                 )}
@@ -641,41 +641,41 @@ export function CenterStudentsTab({
                   setDetail(null);
                 }}
                 aria-label="إغلاق"
-                className="w-8 h-8 rounded-lg text-[#64748B] hover:bg-[#EEF4FA] inline-flex items-center justify-center cursor-pointer"
+                className="w-9 h-9 rounded-lg text-[#64748B] hover:bg-[#EEF4FA] inline-flex items-center justify-center cursor-pointer"
               >
                 <i className="bi bi-x-lg" aria-hidden="true" />
               </button>
             </div>
 
             {detailLoading || !detail ? (
-              <div className="py-8 text-center text-xs text-[#64748B]">
+              <div className="py-8 text-center text-[15px] text-[#64748B]">
                 جارٍ تحميل ملف الطالب وسجلاته...
               </div>
             ) : (
               <div className="space-y-5">
                 {/* Summary Info */}
-                <div className="jusoor-subcard p-3.5 row g-3">
+                <div className="jusoor-subcard p-4 row g-3">
                   <div className="col-6 col-md-3">
-                    <div className="text-[11px] text-[#64748B]">المرحلة التعليمية</div>
-                    <div className="text-xs font-bold text-[#102A43]">
+                    <div className="text-sm text-[#64748B]">المرحلة التعليمية</div>
+                    <div className="text-[15px] font-bold text-[#102A43]">
                       {detail.student.stageNameAr || 'غير محددة'}
                     </div>
                   </div>
                   <div className="col-6 col-md-3">
-                    <div className="text-[11px] text-[#64748B]">الصف الدراسي</div>
-                    <div className="text-xs font-bold text-[#102A43]">
+                    <div className="text-sm text-[#64748B]">الصف الدراسي</div>
+                    <div className="text-[15px] font-bold text-[#102A43]">
                       {detail.student.gradeNameAr || 'غير محدد'}
                     </div>
                   </div>
                   <div className="col-6 col-md-3">
-                    <div className="text-[11px] text-[#64748B]">ولي الأمر</div>
-                    <div className="text-xs font-bold text-[#102A43]">
+                    <div className="text-sm text-[#64748B]">ولي الأمر</div>
+                    <div className="text-[15px] font-bold text-[#102A43]">
                       {detail.student.guardianName || '—'}
                     </div>
                   </div>
                   <div className="col-6 col-md-3">
-                    <div className="text-[11px] text-[#64748B]">هاتف ولي الأمر</div>
-                    <div className="text-xs font-bold text-[#102A43]" dir="ltr">
+                    <div className="text-sm text-[#64748B]">هاتف ولي الأمر</div>
+                    <div className="text-[15px] font-bold text-[#102A43]" dir="ltr">
                       {detail.student.guardianPhone || '—'}
                     </div>
                   </div>
@@ -684,7 +684,7 @@ export function CenterStudentsTab({
                 {/* Enrolled Courses + Quick Enroll */}
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="font-display text-sm font-bold text-[#102A43] m-0">
+                    <h4 className="font-display text-base font-bold text-[#102A43] m-0">
                       الدورات المسجّل بها داخل المركز ({detail.enrollments.length})
                     </h4>
                     <form
@@ -695,7 +695,7 @@ export function CenterStudentsTab({
                         value={enrollCourseId}
                         onChange={(e) => setEnrollCourseId(e.target.value)}
                         aria-label="إلحاق الطالب بدورة"
-                        className="jusoor-select px-2.5 py-1.5 text-xs"
+                        className="jusoor-select px-3 py-2 text-[15px]"
                       >
                         <option value="">إلحاق بدورة جديدة...</option>
                         {courses.map((c) => (
@@ -707,7 +707,7 @@ export function CenterStudentsTab({
                       <button
                         type="submit"
                         disabled={!enrollCourseId || enrollSaving}
-                        className="btn-jusoor-primary px-3 py-1.5 text-xs cursor-pointer disabled:opacity-50"
+                        className="btn-jusoor-primary px-3.5 py-2 text-[15px] cursor-pointer disabled:opacity-50"
                       >
                         {enrollSaving ? '...' : 'إلحاق'}
                       </button>
@@ -715,18 +715,18 @@ export function CenterStudentsTab({
                   </div>
 
                   {detail.enrollments.length === 0 ? (
-                    <p className="text-xs text-[#64748B] m-0">
+                    <p className="text-sm text-[#64748B] m-0">
                       لم يُلحق الطالب بأي دورة في المركز بعد.
                     </p>
                   ) : (
                     <div className="row g-2.5">
                       {detail.enrollments.map((enr) => (
                         <div key={enr.enrollmentId} className="col-12 col-md-6">
-                          <div className="jusoor-subcard p-3 space-y-1.5">
-                            <div className="text-xs font-bold text-[#102A43]">
+                          <div className="jusoor-subcard p-3.5 space-y-1.5">
+                            <div className="text-[15px] font-bold text-[#102A43]">
                               {enr.courseTitle}
                             </div>
-                            <div className="text-[11px] text-[#64748B] flex items-center justify-between">
+                            <div className="text-sm text-[#64748B] flex items-center justify-between">
                               <span>المعلّم: {enr.instructorName}</span>
                               <span className="font-mono-num text-[#0F766E] font-bold">
                                 التقدم: {enr.completionPercent ?? 0}%
@@ -742,22 +742,22 @@ export function CenterStudentsTab({
                 <div className="row g-4">
                   {/* Attendance Section */}
                   <div className="col-12 col-lg-6 space-y-3">
-                    <h4 className="font-display text-sm font-bold text-[#102A43] m-0">
+                    <h4 className="font-display text-base font-bold text-[#102A43] m-0">
                       سجل الحضور والغياب ({detail.attendance.length})
                     </h4>
 
                     <form
                       onSubmit={handleRecordAttendance}
-                      className="jusoor-subcard p-3 space-y-2"
+                      className="jusoor-subcard p-3.5 space-y-2.5"
                     >
-                      <div className="row g-2">
+                      <div className="row g-2.5">
                         <div className="col-6">
                           <input
                             type="date"
                             required
                             value={attDate}
                             onChange={(e) => setAttDate(e.target.value)}
-                            className="jusoor-input w-full px-2.5 py-1.5 text-xs"
+                            className="jusoor-input w-full px-3 py-2 text-[15px]"
                           />
                         </div>
                         <div className="col-6">
@@ -773,7 +773,7 @@ export function CenterStudentsTab({
                               )
                             }
                             aria-label="حالة الحضور"
-                            className="jusoor-select w-full px-2.5 py-1.5 text-xs"
+                            className="jusoor-select w-full px-3 py-2 text-[15px]"
                           >
                             <option value="PRESENT">حاضر</option>
                             <option value="ABSENT">غائب</option>
@@ -786,7 +786,7 @@ export function CenterStudentsTab({
                             value={attCourseId}
                             onChange={(e) => setAttCourseId(e.target.value)}
                             aria-label="الدورة المرتبطة"
-                            className="jusoor-select w-full px-2.5 py-1.5 text-xs"
+                            className="jusoor-select w-full px-3 py-2 text-[15px]"
                           >
                             <option value="">حضور عام بالمركز</option>
                             {courses.map((c) => (
@@ -802,12 +802,12 @@ export function CenterStudentsTab({
                             value={attNotes}
                             onChange={(e) => setAttNotes(e.target.value)}
                             placeholder="ملاحظة الحضور (اختياري)"
-                            className="jusoor-input flex-1 px-2.5 py-1.5 text-xs"
+                            className="jusoor-input flex-1 px-3 py-2 text-[15px]"
                           />
                           <button
                             type="submit"
                             disabled={attSaving}
-                            className="btn-jusoor-primary px-3 py-1.5 text-xs cursor-pointer shrink-0"
+                            className="btn-jusoor-primary px-3.5 py-2 text-[15px] cursor-pointer shrink-0"
                           >
                             {attSaving ? '...' : 'تسجيل'}
                           </button>
@@ -819,20 +819,20 @@ export function CenterStudentsTab({
                       {detail.attendance.map((a) => (
                         <div
                           key={a.id}
-                          className="p-2.5 border border-[#DCE5F0] rounded-lg flex items-center justify-between gap-2 text-xs"
+                          className="p-3 border border-[#DCE5F0] rounded-lg flex items-center justify-between gap-2 text-sm"
                         >
                           <div>
                             <div className="font-bold text-[#102A43]">
                               {ATTENDANCE_STATUS_LABELS_AR[a.status] || a.status}
                             </div>
-                            <div className="text-[11px] text-[#64748B]">
+                            <div className="text-sm text-[#64748B]">
                               {a.courseTitle || 'حضور بالمركز'}
                               {a.notes ? ` · ${a.notes}` : ''}
                             </div>
                           </div>
                           <span
                             dir="ltr"
-                            className="font-mono-num text-[11px] text-[#64748B] whitespace-nowrap shrink-0"
+                            className="font-mono-num text-sm text-[#64748B] whitespace-nowrap shrink-0"
                           >
                             {a.attendanceDate}
                           </span>
@@ -843,15 +843,15 @@ export function CenterStudentsTab({
 
                   {/* Payments Section */}
                   <div className="col-12 col-lg-6 space-y-3">
-                    <h4 className="font-display text-sm font-bold text-[#102A43] m-0">
+                    <h4 className="font-display text-base font-bold text-[#102A43] m-0">
                       سجل المدفوعات المالية ({detail.payments.length})
                     </h4>
 
                     <form
                       onSubmit={handleRecordPayment}
-                      className="jusoor-subcard p-3 space-y-2"
+                      className="jusoor-subcard p-3.5 space-y-2.5"
                     >
-                      <div className="row g-2">
+                      <div className="row g-2.5">
                         <div className="col-4">
                           <input
                             type="number"
@@ -861,7 +861,7 @@ export function CenterStudentsTab({
                             value={payAmount}
                             onChange={(e) => setPayAmount(e.target.value)}
                             placeholder="المبلغ"
-                            className="jusoor-input w-full px-2.5 py-1.5 text-xs"
+                            className="jusoor-input w-full px-3 py-2 text-[15px]"
                           />
                         </div>
                         <div className="col-4">
@@ -878,7 +878,7 @@ export function CenterStudentsTab({
                               )
                             }
                             aria-label="حالة الدفع"
-                            className="jusoor-select w-full px-2.5 py-1.5 text-xs"
+                            className="jusoor-select w-full px-3 py-2 text-[15px]"
                           >
                             <option value="PAID">مدفوعة</option>
                             <option value="PARTIAL">جزئية</option>
@@ -900,7 +900,7 @@ export function CenterStudentsTab({
                               )
                             }
                             aria-label="طريقة الدفع"
-                            className="jusoor-select w-full px-2.5 py-1.5 text-xs"
+                            className="jusoor-select w-full px-3 py-2 text-[15px]"
                           >
                             <option value="CASH">نقدي</option>
                             <option value="CARD">بطاقة</option>
@@ -914,7 +914,7 @@ export function CenterStudentsTab({
                             required
                             value={payDate}
                             onChange={(e) => setPayDate(e.target.value)}
-                            className="jusoor-input w-full px-2.5 py-1.5 text-xs"
+                            className="jusoor-input w-full px-3 py-2 text-[15px]"
                           />
                         </div>
                         <div className="col-6">
@@ -922,7 +922,7 @@ export function CenterStudentsTab({
                             value={payCurrency}
                             onChange={(e) => setPayCurrency(e.target.value)}
                             aria-label="العملة"
-                            className="jusoor-select w-full px-2.5 py-1.5 text-xs"
+                            className="jusoor-select w-full px-3 py-2 text-[15px]"
                           >
                             <option value="EGP">EGP</option>
                             <option value="SAR">SAR</option>
@@ -934,7 +934,7 @@ export function CenterStudentsTab({
                             value={payCourseId}
                             onChange={(e) => setPayCourseId(e.target.value)}
                             aria-label="دورة الدفع"
-                            className="jusoor-select w-full px-2.5 py-1.5 text-xs"
+                            className="jusoor-select w-full px-3 py-2 text-[15px]"
                           >
                             <option value="">دفعة عامة للمركز</option>
                             {courses.map((c) => (
@@ -950,12 +950,12 @@ export function CenterStudentsTab({
                             value={payNotes}
                             onChange={(e) => setPayNotes(e.target.value)}
                             placeholder="بيان أو ملاحظة الدفعة"
-                            className="jusoor-input flex-1 px-2.5 py-1.5 text-xs"
+                            className="jusoor-input flex-1 px-3 py-2 text-[15px]"
                           />
                           <button
                             type="submit"
                             disabled={paySaving}
-                            className="btn-jusoor-primary px-3 py-1.5 text-xs cursor-pointer shrink-0"
+                            className="btn-jusoor-primary px-3.5 py-2 text-[15px] cursor-pointer shrink-0"
                           >
                             {paySaving ? '...' : 'حفظ الدفعة'}
                           </button>
@@ -967,7 +967,7 @@ export function CenterStudentsTab({
                       {detail.payments.map((p) => (
                         <div
                           key={p.id}
-                          className="p-2.5 border border-[#DCE5F0] rounded-lg flex items-center justify-between gap-2 text-xs"
+                          className="p-3 border border-[#DCE5F0] rounded-lg flex items-center justify-between gap-2 text-sm"
                         >
                           <div>
                             <div className="font-bold text-[#102A43] font-mono-num">
@@ -976,7 +976,7 @@ export function CenterStudentsTab({
                                 {PAYMENT_STATUS_LABELS_AR[p.status] || p.status}
                               </span>
                             </div>
-                            <div className="text-[11px] text-[#64748B]">
+                            <div className="text-sm text-[#64748B]">
                               {PAYMENT_METHOD_LABELS_AR[p.paymentMethod] ||
                                 p.paymentMethod}
                               {p.courseTitle ? ` · ${p.courseTitle}` : ''}
@@ -984,7 +984,7 @@ export function CenterStudentsTab({
                           </div>
                           <span
                             dir="ltr"
-                            className="font-mono-num text-[11px] text-[#64748B] whitespace-nowrap shrink-0"
+                            className="font-mono-num text-sm text-[#64748B] whitespace-nowrap shrink-0"
                           >
                             {p.paidAt}
                           </span>

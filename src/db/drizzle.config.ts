@@ -1,37 +1,36 @@
 import { defineConfig } from 'drizzle-kit';
 import * as dotenv from 'dotenv';
+import { resolveDbConnectionConfig } from './connectionConfig.ts';
 
 dotenv.config();
 
-const sqlHost = process.env.SQL_HOST;
-const sqlDbName = process.env.SQL_DB_NAME;
-const user = process.env.SQL_ADMIN_USER;
-const password = process.env.SQL_ADMIN_PASSWORD;
+const conn = resolveDbConnectionConfig({ env: process.env, admin: true });
 
-if (!sqlHost) {
+if (!conn.host) {
   throw new Error('SQL_HOST must be set in environment variables.');
 }
-if (!sqlDbName) {
+if (!conn.database) {
   throw new Error('SQL_DB_NAME must be set in environment variables.');
 }
-if (!user) {
-  throw new Error('SQL_ADMIN_USER must be set in environment variables.');
+if (!conn.user) {
+  throw new Error('SQL_ADMIN_USER or SQL_USER must be set in environment variables.');
 }
-if (!password) {
-  throw new Error('SQL_ADMIN_PASSWORD must be set in environment variables.');
+if (!conn.password) {
+  throw new Error('SQL_ADMIN_PASSWORD or SQL_PASSWORD must be set in environment variables.');
 }
 
 export default defineConfig({
   schema: './src/db/schema.ts',
   out: './drizzle',
   dialect: 'postgresql',
-  schemaFilter: ['public'],
+  schemaFilter: [conn.schema],
   dbCredentials: {
-    host: sqlHost,
-    user: user,
-    password: password,
-    database: sqlDbName,
-    ssl: false,
+    host: conn.host,
+    ...(conn.port !== undefined ? { port: conn.port } : {}),
+    user: conn.user,
+    password: conn.password,
+    database: conn.database,
+    ssl: conn.ssl,
   },
   verbose: true,
 });

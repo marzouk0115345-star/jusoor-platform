@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   DISPUTE_STATUS_LABELS_AR,
   fetchMyWallet,
@@ -12,11 +13,17 @@ import {
   type WalletPaymentItem,
 } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { StatCard } from '../ui/StatCard';
 import { StateBanner } from '../ui/StateBanner';
 import { EmptyState } from '../ui/EmptyState';
 import { LoadingSkeleton } from '../ui/LoadingSkeleton';
 import { OpenDisputeModal } from './OpenDisputeModal';
+import {
+  JUSOOR_TRANSITION,
+  StaggerGrid,
+  StaggerItem,
+} from '../ui/MotionPrimitives';
 
 type WalletFilterTab =
   | 'ALL'
@@ -39,6 +46,8 @@ interface WalletPanelProps {
 
 export function WalletPanel({ onWalletUpdated }: WalletPanelProps) {
   const { user, refreshUser } = useAuth();
+  const { showToast } = useToast();
+  const reducedMotion = useReducedMotion();
   const [data, setData] = useState<WalletOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -87,7 +96,7 @@ export function WalletPanel({ onWalletUpdated }: WalletPanelProps) {
         <button
           type="button"
           onClick={() => void loadWallet()}
-          className="btn-jusoor-outline px-3 py-1.5 text-xs cursor-pointer"
+          className="btn-jusoor-outline px-4 py-2 text-[15px] cursor-pointer"
         >
           إعادة المحاولة
         </button>
@@ -139,21 +148,21 @@ export function WalletPanel({ onWalletUpdated }: WalletPanelProps) {
             <div className="w-10 h-10 rounded-xl bg-[#FEF3C7] text-[#B45309] flex items-center justify-center shrink-0">
               <i className="bi bi-info-circle-fill text-lg" aria-hidden="true" />
             </div>
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="px-2.5 py-0.5 rounded-md bg-[#FDE68A] text-[#92400E] text-xs font-bold">
+                <span className="px-2.5 py-0.5 rounded-md bg-[#FDE68A] text-[#92400E] text-sm font-bold">
                   {data.virtualBadge || VIRTUAL_WALLET_BADGE_AR}
                 </span>
                 {welcomeGrant && (
                   <span
-                    className="px-2.5 py-0.5 rounded-md bg-[#E8F8F5] text-[#0F766E] text-xs font-semibold"
+                    className="px-2.5 py-0.5 rounded-md bg-[#E8F8F5] text-[#0F766E] text-sm font-semibold"
                     data-testid="wallet-welcome-grant-badge"
                   >
                     منحة الترحيب ({formatVirtualCredits(welcomeGrant.amount)})
                   </span>
                 )}
               </div>
-              <p className="text-xs sm:text-sm font-semibold text-[#78350F] m-0 leading-relaxed">
+              <p className="text-[15px] font-semibold text-[#78350F] m-0 leading-relaxed">
                 {data.disclaimer || VIRTUAL_WALLET_DISCLAIMER_AR}
               </p>
             </div>
@@ -162,7 +171,7 @@ export function WalletPanel({ onWalletUpdated }: WalletPanelProps) {
           <button
             type="button"
             onClick={() => void loadWallet()}
-            className="btn-jusoor-outline px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer shrink-0 bg-white"
+            className="btn-jusoor-outline px-3.5 py-2 text-[15px] inline-flex items-center gap-1.5 cursor-pointer shrink-0 bg-white"
           >
             <i className="bi bi-arrow-clockwise" aria-hidden="true" />
             <span>تحديث الرصيد</span>
@@ -193,43 +202,43 @@ export function WalletPanel({ onWalletUpdated }: WalletPanelProps) {
       )}
 
       {/* 4 Wallet KPI Cards */}
-      <div className="row g-3">
-        <div className="col-6 col-xl-3">
+      <StaggerGrid className="row g-3">
+        <StaggerItem className="col-12 col-sm-6">
           <StatCard
             label="الرصيد المتاح للشراء"
             value={formatVirtualCredits(wallet.availableBalance)}
             icon="bi-wallet2"
             accent="teal"
           />
-        </div>
-        <div className="col-6 col-xl-3">
+        </StaggerItem>
+        <StaggerItem className="col-12 col-sm-6">
           <StatCard
             label="أرباح معلّقة بالضمان"
             value={formatVirtualCredits(wallet.heldEarningsBalance)}
             icon="bi-hourglass-split"
             accent="amber"
           />
-        </div>
-        <div className="col-6 col-xl-3">
+        </StaggerItem>
+        <StaggerItem className="col-12 col-sm-6">
           <StatCard
             label="أرباح مجمّدة للنزاعات"
             value={formatVirtualCredits(wallet.frozenEarningsBalance)}
             icon="bi-shield-lock"
             accent="navy"
           />
-        </div>
-        <div className="col-6 col-xl-3">
+        </StaggerItem>
+        <StaggerItem className="col-12 col-sm-6">
           <StatCard
             label="إجمالي الأرباح المحرّرة"
             value={formatVirtualCredits(wallet.releasedEarningsTotal)}
             icon="bi-check2-circle"
             accent="blue"
           />
-        </div>
-      </div>
+        </StaggerItem>
+      </StaggerGrid>
 
       {/* Totals Strip */}
-      <div className="jusoor-subcard p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs text-[#475569]">
+      <div className="jusoor-subcard p-4 flex flex-wrap items-center justify-between gap-3 text-sm text-[#475569]">
         <div>
           إجمالي الرصيد الترحيبي المستلم:{' '}
           <strong className="font-mono-num text-[#0F766E]">
@@ -252,8 +261,8 @@ export function WalletPanel({ onWalletUpdated }: WalletPanelProps) {
 
       {/* Active Payments & Escrow Countdown Section */}
       {payments.length > 0 && (
-        <section className="jusoor-card p-4 p-sm-5 space-y-3">
-          <h3 className="font-display text-base font-bold text-[#102A43] m-0 flex items-center gap-2">
+        <section className="jusoor-card p-4 p-sm-5 space-y-3.5">
+          <h3 className="jusoor-card-title text-[#102A43] m-0 flex items-center gap-2">
             <i className="bi bi-shield-check text-[#0F766E]" aria-hidden="true" />
             <span>حالة الضمان والمدفوعات المرتبطة ({payments.length})</span>
           </h3>
@@ -266,11 +275,11 @@ export function WalletPanel({ onWalletUpdated }: WalletPanelProps) {
                 <div
                   key={pay.id}
                   data-testid={`wallet-payment-row-${pay.id}`}
-                  className="py-3 first:pt-0 last:pb-0 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+                  className="py-3.5 first:pt-0 last:pb-0 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
                 >
-                  <div className="space-y-1 text-xs">
+                  <div className="space-y-1.5 text-sm">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-bold text-[#102A43]">
+                      <span className="text-[15px] font-bold text-[#102A43]">
                         {pay.serviceTitle ||
                           WALLET_SERVICE_TYPE_LABELS_AR[pay.entityType] ||
                           pay.entityType}
@@ -317,7 +326,7 @@ export function WalletPanel({ onWalletUpdated }: WalletPanelProps) {
                       </span>
                     </div>
                     {isHeld && pay.releaseEligibleAt && (
-                      <div className="text-[11px] text-[#B45309] font-medium">
+                      <div className="text-sm text-[#B45309] font-medium">
                         موعد التحرير التلقائي في حال عدم النزاع:{' '}
                         <span className="font-mono-num">
                           {new Date(pay.releaseEligibleAt).toLocaleString('ar-EG')}
@@ -332,7 +341,7 @@ export function WalletPanel({ onWalletUpdated }: WalletPanelProps) {
                         type="button"
                         onClick={() => setDisputeTargetPayment(pay)}
                         data-testid={`wallet-open-dispute-${pay.id}`}
-                        className="px-3 py-1.5 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] text-[#92400E] hover:bg-[#FEF3C7] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                        className="px-3.5 py-2 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] text-[#92400E] hover:bg-[#FEF3C7] text-[15px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <i className="bi bi-flag" aria-hidden="true" />
                         <span>فتح نزاع</span>
@@ -349,7 +358,7 @@ export function WalletPanel({ onWalletUpdated }: WalletPanelProps) {
       {/* Filter Tabs + Ledger / Disputes View */}
       <section className="jusoor-card p-4 p-sm-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <h3 className="font-display text-base font-bold text-[#102A43] m-0">
+          <h3 className="jusoor-card-title text-[#102A43] m-0">
             سجل المعاملات والقيود المزدوجة
           </h3>
           <div
@@ -370,7 +379,7 @@ export function WalletPanel({ onWalletUpdated }: WalletPanelProps) {
                 role="tab"
                 aria-selected={filterTab === tab.code}
                 onClick={() => setFilterTab(tab.code)}
-                className={`jusoor-tab-btn px-3 py-1 text-xs cursor-pointer whitespace-nowrap ${
+                className={`jusoor-tab-btn px-3.5 py-1.5 text-sm cursor-pointer whitespace-nowrap ${
                   filterTab === tab.code ? 'is-active' : ''
                 }`}
               >
@@ -380,6 +389,14 @@ export function WalletPanel({ onWalletUpdated }: WalletPanelProps) {
           </div>
         </div>
 
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={filterTab}
+            initial={reducedMotion ? false : { opacity: 0, y: 5 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reducedMotion ? undefined : { opacity: 0, y: -4 }}
+            transition={JUSOOR_TRANSITION.fast}
+          >
         {filterTab === 'DISPUTES' ? (
           disputes.length === 0 ? (
             <EmptyState
@@ -393,17 +410,17 @@ export function WalletPanel({ onWalletUpdated }: WalletPanelProps) {
                 <div
                   key={d.id}
                   data-testid={`wallet-dispute-row-${d.id}`}
-                  className="py-3 first:pt-0 last:pb-0 space-y-1.5 text-xs"
+                  className="py-3.5 first:pt-0 last:pb-0 space-y-2 text-sm"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-bold text-[#102A43]">{d.reason}</span>
+                      <span className="text-[15px] font-bold text-[#102A43]">{d.reason}</span>
                       <span className="font-mono-num text-[#64748B]">
                         {d.disputeReference}
                       </span>
                     </div>
                     <span
-                      className={`px-2 py-0.5 rounded font-bold ${
+                      className={`px-2.5 py-0.5 rounded font-bold text-sm ${
                         d.status === 'OPEN' || d.status === 'UNDER_REVIEW'
                           ? 'bg-[#FEF2F2] text-[#991B1B]'
                           : 'bg-[#E8F8F5] text-[#0F766E]'
@@ -412,7 +429,7 @@ export function WalletPanel({ onWalletUpdated }: WalletPanelProps) {
                       {DISPUTE_STATUS_LABELS_AR[d.status] || d.status}
                     </span>
                   </div>
-                  <p className="text-[#475569] m-0">{d.details}</p>
+                  <p className="text-[15px] text-[#475569] m-0 leading-relaxed">{d.details}</p>
                   <div className="text-[#64748B] flex flex-wrap gap-2">
                     <span>الخدمة: {d.payment?.serviceTitle || d.serviceType}</span>
                     {d.payment?.amount && (
@@ -425,7 +442,7 @@ export function WalletPanel({ onWalletUpdated }: WalletPanelProps) {
                     </span>
                   </div>
                   {d.resolutionNote && (
-                    <div className="p-2.5 rounded-lg bg-[#F8FBFF] border border-[#DCE5F0] text-[#102A43]">
+                    <div className="p-3 rounded-lg bg-[#F8FBFF] border border-[#DCE5F0] text-[15px] text-[#102A43]">
                       <strong>قرار الإدارة:</strong> {d.resolutionNote}
                     </div>
                   )}
@@ -448,12 +465,12 @@ export function WalletPanel({ onWalletUpdated }: WalletPanelProps) {
                 <div
                   key={tx.id}
                   data-testid={`wallet-tx-card-${tx.id}`}
-                  className="jusoor-subcard p-3.5 space-y-2.5 bg-white"
+                  className="jusoor-subcard p-4 space-y-2.5 bg-white"
                 >
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="px-2 py-0.5 rounded bg-[#EEF4FA] text-[#102A43] font-bold">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2 text-sm">
+                        <span className="px-2.5 py-0.5 rounded bg-[#EEF4FA] text-[#102A43] font-bold">
                           {WALLET_TX_TYPE_LABELS_AR[tx.transactionType] ||
                             tx.transactionType}
                         </span>
@@ -465,10 +482,10 @@ export function WalletPanel({ onWalletUpdated }: WalletPanelProps) {
                           {tx.reference}
                         </span>
                       </div>
-                      <div className="text-xs sm:text-sm font-semibold text-[#102A43]">
+                      <div className="text-[15px] font-semibold text-[#102A43]">
                         {tx.reason}
                       </div>
-                      <div className="text-[11px] text-[#64748B] flex flex-wrap items-center gap-2">
+                      <div className="text-sm text-[#64748B] flex flex-wrap items-center gap-2">
                         <span className="font-mono-num">
                           {new Date(tx.createdAt).toLocaleString('ar-EG')}
                         </span>
@@ -486,11 +503,11 @@ export function WalletPanel({ onWalletUpdated }: WalletPanelProps) {
 
                     <div className="flex items-center justify-between md:justify-end gap-3 shrink-0">
                       <div className="text-end">
-                        <div className="font-mono-num text-sm font-extrabold text-[#102A43]">
+                        <div className="font-mono-num text-base font-extrabold text-[#102A43]">
                           {formatVirtualCredits(tx.grossAmount)}
                         </div>
                         {Number(tx.netAmount) !== Number(tx.grossAmount) && (
-                          <div className="text-[11px] font-mono-num text-[#0F766E]">
+                          <div className="text-sm font-mono-num text-[#0F766E]">
                             صافي: {formatVirtualCredits(tx.netAmount)}
                           </div>
                         )}
@@ -500,7 +517,7 @@ export function WalletPanel({ onWalletUpdated }: WalletPanelProps) {
                           type="button"
                           onClick={() => toggleTxExpand(tx.id)}
                           aria-expanded={isExpanded}
-                          className="btn-jusoor-outline px-2.5 py-1 text-[11px] cursor-pointer whitespace-nowrap"
+                          className="btn-jusoor-outline px-3 py-1.5 text-sm cursor-pointer whitespace-nowrap"
                         >
                           {isExpanded
                             ? 'إخفاء القيود'
@@ -512,7 +529,7 @@ export function WalletPanel({ onWalletUpdated }: WalletPanelProps) {
 
                   {isExpanded && entries.length > 0 && (
                     <div className="table-responsive pt-2 border-t border-[#EDF2F7]">
-                      <table className="table table-sm text-[11px] mb-0">
+                      <table className="table table-jusoor text-sm mb-0">
                         <thead>
                           <tr className="text-[#64748B]">
                             <th>الحساب</th>
@@ -558,6 +575,8 @@ export function WalletPanel({ onWalletUpdated }: WalletPanelProps) {
             })}
           </div>
         )}
+          </motion.div>
+        </AnimatePresence>
       </section>
 
       <OpenDisputeModal
@@ -568,6 +587,7 @@ export function WalletPanel({ onWalletUpdated }: WalletPanelProps) {
         onClose={() => setDisputeTargetPayment(null)}
         onDisputeOpened={async (msg) => {
           setFeedback(msg);
+          showToast('success', msg);
           await loadWallet();
           await refreshUser();
           await onWalletUpdated?.();

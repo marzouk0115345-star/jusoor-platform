@@ -1,5 +1,7 @@
-import { eq } from 'drizzle-orm';
-import { db } from '../db/index.ts';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { eq, sql } from 'drizzle-orm';
+import { closePool, db } from '../db/index.ts';
 import {
   roles,
   users,
@@ -91,7 +93,16 @@ async function runSeed(): Promise<void> {
     return;
   }
 
-  // 1. Roles
+  // Core demo data & platform defaults inside an atomic transaction with advisory lock
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(74829103)`);
+    const existingRolesInTx = await tx.select({ id: roles.id }).from(roles).limit(1);
+    if (existingRolesInTx.length > 0) {
+      return;
+    }
+    const db = tx;
+
+    // 1. Roles
   const roleSeeds = [
     { code: 'STUDENT', nameAr: 'طالب / متعلّم', nameEn: 'Student / Learner', description: 'تصفح الدورات ونشر المهام التعليمية وحجز الجلسات' },
     { code: 'TEACHER', nameAr: 'معلّم / مدرّب', nameEn: 'Teacher / Instructor', description: 'إنشاء الدورات وتقديم العروض على المهام التعليمية' },
@@ -785,8 +796,10 @@ async function runSeed(): Promise<void> {
     },
     { key: 'payment_gateway_mode', value: 'SANDBOX_PENDING', description: 'وضع بوابة الدفع الحالي' },
     { key: 'allow_public_registration', value: 'true', description: 'السماح بتسجيل حسابات جديدة' },
-  ]);
+    ]);
+  });
 
+  await ensureWalletSettingsSeeded();
   await ensureLessonSessionsSeeded();
   await ensureEgyptianCurriculumSeeded();
   await ensureAllTeacherAssignmentSessionsSeeded();
@@ -1135,14 +1148,21 @@ async function ensureCenterDashboardDemoDataSeeded(): Promise<void> {
 }
 
 // Allow direct CLI execution: npx tsx src/server/seed.ts
-if (import.meta.url === `file://${process.argv[1]}`) {
+const isDirectExecution =
+  Boolean(process.argv[1]) &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isDirectExecution) {
   ensureSeeded()
-    .then(() => {
+    .then(async () => {
       console.log('JUSOOR database seeded successfully.');
+      await closePool();
       process.exit(0);
     })
-    .catch((err) => {
-      console.error('Seed failed:', err);
+    .catch(async (err) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error('Seed failed:', msg);
+      await closePool().catch(() => {});
       process.exit(1);
     });
 }

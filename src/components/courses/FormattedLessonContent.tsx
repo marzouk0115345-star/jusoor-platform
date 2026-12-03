@@ -84,20 +84,20 @@ export function FormattedLessonContent({ content }: FormattedLessonContentProps)
 
   if (blocks.length === 0) {
     return (
-      <p className="text-sm text-[#64748B] leading-relaxed m-0">
+      <p className="text-[15px] sm:text-base text-[#64748B] leading-relaxed m-0">
         لا يوجد نص تفصيلي لهذا الدرس بعد.
       </p>
     );
   }
 
   return (
-    <div className="space-y-3 text-sm text-[#172B4D] leading-relaxed">
+    <div className="space-y-3.5 text-[15px] sm:text-base text-[#172B4D] leading-relaxed">
       {blocks.map((block, idx) => {
         if (block.type === 'heading') {
           return (
             <h4
               key={idx}
-              className="font-display text-base font-bold text-[#102A43] m-0 pt-1"
+              className="font-display text-lg font-bold text-[#102A43] m-0 pt-1"
             >
               {renderInlineBold(block.text)}
             </h4>
@@ -108,7 +108,7 @@ export function FormattedLessonContent({ content }: FormattedLessonContentProps)
           return (
             <ul
               key={idx}
-              className="m-0 ps-5 space-y-1.5 list-disc text-[#172B4D]"
+              className="m-0 ps-5 space-y-2 list-disc text-[#172B4D]"
             >
               {block.items.map((item, itemIdx) => (
                 <li key={itemIdx}>{renderInlineBold(item)}</li>

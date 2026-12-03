@@ -97,17 +97,17 @@ export function ProtectedChatAttachmentCard({
         }`}
       >
         {loadingMedia ? (
-          <div className="h-40 w-full flex items-center justify-center gap-2 text-xs text-[#64748B] bg-[#F8FBFF]">
+          <div className="h-40 w-full flex items-center justify-center gap-2 text-sm text-[#64748B] bg-[#F8FBFF]">
             <span className="spinner-border spinner-border-sm text-[#0F766E]" />
             <span>جارٍ تحميل الصورة...</span>
           </div>
         ) : mediaError || !objectUrl ? (
-          <div className="p-3 text-xs bg-[#FEF2F2] text-[#991B1B] space-y-2">
+          <div className="p-3 text-sm bg-[#FEF2F2] text-[#991B1B] space-y-2">
             <div>{mediaError || 'تعذر عرض الصورة.'}</div>
             <button
               type="button"
               onClick={() => void loadProtectedPreview()}
-              className="btn-jusoor-outline px-2.5 py-1 text-[11px] cursor-pointer bg-white"
+              className="btn-jusoor-outline px-3 py-1.5 text-sm cursor-pointer bg-white"
             >
               إعادة التحميل
             </button>
@@ -128,7 +128,7 @@ export function ProtectedChatAttachmentCard({
         )}
 
         <div
-          className={`px-2.5 py-2 flex items-center justify-between gap-2 text-[11px] ${
+          className={`px-3 py-2 flex items-center justify-between gap-2 text-sm ${
             isMine ? 'text-[#E2E8F0]' : 'text-[#475569]'
           }`}
         >
@@ -141,7 +141,7 @@ export function ProtectedChatAttachmentCard({
                 type="button"
                 onClick={() => onOpenImageLightbox(attachment, objectUrl)}
                 aria-label={`معاينة ${attachment.fileName}`}
-                className={`px-2 py-1 rounded-md border text-[11px] font-semibold cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-md border text-sm font-semibold cursor-pointer ${
                   isMine
                     ? 'border-white/25 bg-white/10 text-white hover:bg-white/20'
                     : 'border-[#DCE5F0] bg-[#F8FBFF] text-[#102A43] hover:bg-[#EEF4FA]'
@@ -155,7 +155,7 @@ export function ProtectedChatAttachmentCard({
               disabled={downloading}
               onClick={() => void handleDownload()}
               aria-label={`تحميل ${attachment.fileName}`}
-              className={`px-2 py-1 rounded-md border text-[11px] font-semibold cursor-pointer ${
+              className={`px-2.5 py-1.5 rounded-md border text-sm font-semibold cursor-pointer ${
                 isMine
                   ? 'border-white/25 bg-white/10 text-white hover:bg-white/20'
                   : 'border-[#DCE5F0] bg-[#F8FBFF] text-[#102A43] hover:bg-[#EEF4FA]'
@@ -180,18 +180,18 @@ export function ProtectedChatAttachmentCard({
         }`}
       >
         {loadingMedia ? (
-          <div className="h-44 w-full flex items-center justify-center gap-2 text-xs text-[#64748B] bg-[#F8FBFF]">
+          <div className="h-44 w-full flex items-center justify-center gap-2 text-sm text-[#64748B] bg-[#F8FBFF]">
             <span className="spinner-border spinner-border-sm text-[#0F766E]" />
             <span>جارٍ تجهيز مشغل الفيديو...</span>
           </div>
         ) : mediaError || !objectUrl ? (
-          <div className="p-3 text-xs bg-[#FEF2F2] text-[#991B1B] space-y-2">
+          <div className="p-3 text-sm bg-[#FEF2F2] text-[#991B1B] space-y-2">
             <div>{mediaError || 'تعذر تشغيل الفيديو داخل المتصفح.'}</div>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => void loadProtectedPreview()}
-                className="btn-jusoor-outline px-2.5 py-1 text-[11px] cursor-pointer bg-white"
+                className="btn-jusoor-outline px-3 py-1.5 text-sm cursor-pointer bg-white"
               >
                 إعادة المحاولة
               </button>
@@ -199,7 +199,7 @@ export function ProtectedChatAttachmentCard({
                 type="button"
                 disabled={downloading}
                 onClick={() => void handleDownload()}
-                className="btn-jusoor-primary px-2.5 py-1 text-[11px] cursor-pointer"
+                className="btn-jusoor-primary px-3 py-1.5 text-sm cursor-pointer"
               >
                 تحميل الفيديو
               </button>
@@ -216,7 +216,7 @@ export function ProtectedChatAttachmentCard({
         )}
 
         <div
-          className={`px-2.5 py-2 flex items-center justify-between gap-2 text-[11px] ${
+          className={`px-3 py-2 flex items-center justify-between gap-2 text-sm ${
             isMine ? 'text-[#E2E8F0]' : 'text-[#475569]'
           }`}
         >
@@ -229,7 +229,7 @@ export function ProtectedChatAttachmentCard({
             disabled={downloading}
             onClick={() => void handleDownload()}
             aria-label={`تحميل الفيديو ${attachment.fileName}`}
-            className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0 ${
+            className={`px-3 py-1.5 rounded-md border text-sm font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0 ${
               isMine
                 ? 'border-white/25 bg-white/10 text-white hover:bg-white/20'
                 : 'border-[#DCE5F0] bg-[#F8FBFF] text-[#102A43] hover:bg-[#EEF4FA]'
@@ -246,25 +246,25 @@ export function ProtectedChatAttachmentCard({
   return (
     <div
       data-testid={`chat-file-attachment-${attachment.id}`}
-      className="rounded-xl border border-[#DCE5F0] bg-white text-[#102A43] p-2.5 flex items-center justify-between gap-2.5"
+      className="rounded-xl border border-[#DCE5F0] bg-white text-[#102A43] p-3 flex items-center justify-between gap-2.5"
     >
       <div className="flex items-center gap-2.5 min-w-0">
         <div
-          className={`w-9 h-9 rounded-lg border ${visual.bgClass} ${visual.borderClass} flex items-center justify-center shrink-0`}
+          className={`w-10 h-10 rounded-lg border ${visual.bgClass} ${visual.borderClass} flex items-center justify-center shrink-0`}
         >
           <i
-            className={`bi ${visual.iconClass} ${visual.colorClass} text-base`}
+            className={`bi ${visual.iconClass} ${visual.colorClass} text-lg`}
             aria-hidden="true"
           />
         </div>
         <div className="min-w-0">
           <div
-            className="text-xs font-bold text-[#102A43] truncate"
+            className="text-[15px] font-bold text-[#102A43] truncate"
             title={attachment.fileName}
           >
             {attachment.fileName}
           </div>
-          <div className="text-[11px] text-[#64748B] flex items-center gap-1.5 font-mono-num">
+          <div className="text-sm text-[#64748B] flex items-center gap-1.5 font-mono-num">
             <span className="uppercase font-bold text-[#172B4D]">
               {visual.badgeText}
             </span>
@@ -279,7 +279,7 @@ export function ProtectedChatAttachmentCard({
         disabled={downloading}
         onClick={() => void handleDownload()}
         aria-label={`تحميل ${attachment.fileName}`}
-        className="btn-jusoor-outline px-2.5 py-1.5 text-[11px] inline-flex items-center gap-1 shrink-0 cursor-pointer"
+        className="btn-jusoor-outline px-3 py-1.5 text-sm inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
       >
         <i className="bi bi-download" aria-hidden="true" />
         <span>{downloading ? 'جارٍ...' : 'تحميل'}</span>
@@ -334,12 +334,12 @@ export function ChatImageLightboxModal({
         className="jusoor-card max-w-3xl w-full p-4 space-y-3 bg-white"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-3 pb-2 border-b border-[#DCE5F0]">
+        <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-[#DCE5F0]">
           <div className="min-w-0">
-            <div className="text-sm font-bold text-[#102A43] truncate">
+            <div className="text-base font-bold text-[#102A43] truncate">
               {attachment.fileName}
             </div>
-            <div className="text-xs text-[#64748B] font-mono-num">
+            <div className="text-sm text-[#64748B] font-mono-num">
               {formatFileSizeAr(attachment.fileSize)}
             </div>
           </div>
@@ -348,7 +348,7 @@ export function ChatImageLightboxModal({
               type="button"
               disabled={downloading}
               onClick={() => void handleDownload()}
-              className="btn-jusoor-primary px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+              className="btn-jusoor-primary px-3.5 py-2 text-[15px] inline-flex items-center gap-1.5 cursor-pointer"
             >
               <i className="bi bi-download" aria-hidden="true" />
               <span>{downloading ? 'جارٍ التحميل...' : 'تنزيل الصورة'}</span>
@@ -357,7 +357,7 @@ export function ChatImageLightboxModal({
               type="button"
               onClick={onClose}
               aria-label="إغلاق المعاينة"
-              className="w-8 h-8 rounded-lg border border-[#DCE5F0] text-[#475569] hover:bg-[#F1F5F9] inline-flex items-center justify-center cursor-pointer"
+              className="w-9 h-9 rounded-lg border border-[#DCE5F0] text-[#475569] hover:bg-[#F1F5F9] inline-flex items-center justify-center cursor-pointer"
             >
               <i className="bi bi-x-lg" aria-hidden="true" />
             </button>

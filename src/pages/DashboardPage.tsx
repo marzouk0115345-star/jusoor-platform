@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   apiFetch,
   ROLE_LABELS_AR,
@@ -22,6 +23,7 @@ import {
   type WalletDisputeItem,
 } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { TeacherSessionManager } from '../components/TeacherSessionManager';
 import { SafeImage } from '../components/SafeImage';
 import { CourseEditorModal } from '../components/courses/CourseEditorModal';
@@ -33,6 +35,12 @@ import { StatCard } from '../components/ui/StatCard';
 import { StateBanner } from '../components/ui/StateBanner';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton';
+import {
+  AnimatedProgressBar,
+  JUSOOR_TRANSITION,
+  StaggerGrid,
+  StaggerItem,
+} from '../components/ui/MotionPrimitives';
 
 interface DashboardPayload {
   enrollments: Array<{
@@ -130,6 +138,8 @@ type DashboardSection =
 
 export function DashboardPage() {
   const { user, openAuthModal, logout, locale, refreshUser } = useAuth();
+  const { showToast } = useToast();
+  const reducedMotion = useReducedMotion();
   const isAr = locale === 'ar';
   const [searchParams] = useSearchParams();
   const [data, setData] = useState<DashboardPayload | null>(null);
@@ -223,15 +233,17 @@ export function DashboardPage() {
           body: JSON.stringify({}),
         }
       );
-      setActionMsg(
-        res.refunded
-          ? 'تم إلغاء طلب الجلسة واسترداد المبلغ الافتراضي بالكامل إلى محفظتك.'
-          : 'تم إلغاء طلب الجلسة وتحديث المقاعد.'
-      );
+      const msg = res.refunded
+        ? 'تم إلغاء طلب الجلسة واسترداد المبلغ الافتراضي بالكامل إلى محفظتك.'
+        : 'تم إلغاء طلب الجلسة وتحديث المقاعد.';
+      setActionMsg(msg);
+      showToast('success', msg);
       await loadDashboard();
       await refreshUser();
     } catch (err) {
-      setActionMsg(err instanceof Error ? err.message : 'تعذر إلغاء الحجز.');
+      const msg = err instanceof Error ? err.message : 'تعذر إلغاء الحجز.';
+      setActionMsg(msg);
+      showToast('error', msg);
     }
   };
 
@@ -239,17 +251,18 @@ export function DashboardPage() {
     setActionMsg(null);
     try {
       const res = await confirmSessionEnrollmentCompletion(enrollmentId);
-      setActionMsg(
-        res.earningsReleased
-          ? 'تم تأكيد إتمام الحصة وتحرير الأرباح الافتراضية للمعلّم.'
-          : 'تم تسجيل تأكيدك لإتمام الحصة.'
-      );
+      const msg = res.earningsReleased
+        ? 'تم تأكيد إتمام الحصة وتحرير الأرباح الافتراضية للمعلّم.'
+        : 'تم تسجيل تأكيدك لإتمام الحصة.';
+      setActionMsg(msg);
+      showToast('success', msg);
       await loadDashboard();
       await refreshUser();
     } catch (err) {
-      setActionMsg(
-        err instanceof Error ? err.message : 'تعذر تأكيد إتمام الحصة.'
-      );
+      const msg =
+        err instanceof Error ? err.message : 'تعذر تأكيد إتمام الحصة.';
+      setActionMsg(msg);
+      showToast('error', msg);
     }
   };
 
@@ -264,16 +277,18 @@ export function DashboardPage() {
         method: 'PATCH',
         body: JSON.stringify({ status: nextStatus }),
       });
-      setActionMsg(
+      const msg =
         nextStatus === 'PUBLISHED'
           ? `تم نشر الدورة "${course.title}" وأصبحت متاحة في سوق الدورات.`
-          : `تم تحويل الدورة "${course.title}" إلى مسودة.`
-      );
+          : `تم تحويل الدورة "${course.title}" إلى مسودة.`;
+      setActionMsg(msg);
+      showToast('success', msg);
       await loadDashboard();
     } catch (err) {
-      setActionMsg(
-        err instanceof Error ? err.message : 'تعذر تحديث حالة نشر الدورة.'
-      );
+      const msg =
+        err instanceof Error ? err.message : 'تعذر تحديث حالة نشر الدورة.';
+      setActionMsg(msg);
+      showToast('error', msg);
     } finally {
       setTogglingCourseId(null);
     }
@@ -451,7 +466,7 @@ export function DashboardPage() {
           <>
             <Link
               to="/messages"
-              className="btn-jusoor-outline px-3 py-2 text-xs inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="btn-jusoor-outline px-3.5 py-2 text-[15px] inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <i className="bi bi-chat-dots text-[#247BA0]" aria-hidden="true" />
               <span>
@@ -460,7 +475,7 @@ export function DashboardPage() {
             </Link>
             <Link
               to="/profile"
-              className="btn-jusoor-outline px-3 py-2 text-xs inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="btn-jusoor-outline px-3.5 py-2 text-[15px] inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <i className="bi bi-person-vcard text-[#0F766E]" aria-hidden="true" />
               <span>{isAr ? 'الملف المهني والسيرة' : 'Profile & CV'}</span>
@@ -468,7 +483,7 @@ export function DashboardPage() {
             {isCenterManager && (
               <Link
                 to="/center-dashboard"
-                className="btn-jusoor-primary px-3 py-2 text-xs inline-flex items-center gap-1.5 whitespace-nowrap"
+                className="btn-jusoor-primary px-3.5 py-2 text-[15px] inline-flex items-center gap-1.5 whitespace-nowrap"
               >
                 <i className="bi bi-building-gear" aria-hidden="true" />
                 <span>{isAr ? 'لوحة إدارة المركز' : 'Center Dashboard'}</span>
@@ -477,7 +492,7 @@ export function DashboardPage() {
             {isAdmin && (
               <Link
                 to="/admin"
-                className="btn-jusoor-navy px-3 py-2 text-xs inline-flex items-center gap-1.5 whitespace-nowrap"
+                className="btn-jusoor-navy px-3.5 py-2 text-[15px] inline-flex items-center gap-1.5 whitespace-nowrap"
               >
                 <i className="bi bi-shield-lock" aria-hidden="true" />
                 <span>{isAr ? 'إدارة المنصة' : 'Admin'}</span>
@@ -486,7 +501,7 @@ export function DashboardPage() {
             <button
               type="button"
               onClick={logout}
-              className="px-3 py-2 border border-[#FECACA] text-[#991B1B] bg-[#FEF2F2] hover:bg-[#FEE2E2] rounded-[0.625rem] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="px-3.5 py-2 border border-[#FECACA] text-[#991B1B] bg-[#FEF2F2] hover:bg-[#FEE2E2] rounded-[0.625rem] text-[15px] font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <i className="bi bi-box-arrow-right" aria-hidden="true" />
               <span>{isAr ? 'تسجيل الخروج' : 'Sign Out'}</span>
@@ -511,14 +526,14 @@ export function DashboardPage() {
               key={item.key}
               type="button"
               onClick={() => setActiveSection(item.key)}
-              className={`jusoor-tab-btn px-3 py-1.5 text-xs whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
+              className={`jusoor-tab-btn px-3.5 py-2 text-sm whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
                 activeSection === item.key ? 'is-active' : ''
               }`}
             >
               <i className={`bi ${item.icon}`} aria-hidden="true" />
               <span>{item.label}</span>
               {item.badge !== undefined && item.badge > 0 && (
-                <span className="font-mono-num text-[11px] opacity-80">
+                <span className="font-mono-num text-sm opacity-80">
                   ({item.badge})
                 </span>
               )}
@@ -530,7 +545,7 @@ export function DashboardPage() {
           {/* Desktop Sidebar */}
           <aside className="d-none d-lg-block col-lg-3">
             <div className="jusoor-card p-3 space-y-1 sticky top-20">
-              <div className="px-2.5 py-1.5 text-[11px] font-bold text-[#64748B]">
+              <div className="px-2.5 py-1.5 text-sm font-bold text-[#64748B]">
                 {isAr ? 'أقسام لوحة التحكم' : 'Workspace Sections'}
               </div>
               {navItems.map((item) => (
@@ -547,7 +562,7 @@ export function DashboardPage() {
                     <span className="truncate">{item.label}</span>
                   </span>
                   {item.badge !== undefined && item.badge > 0 && (
-                    <span className="font-mono-num text-[11px] opacity-80 shrink-0">
+                    <span className="font-mono-num text-sm opacity-80 shrink-0">
                       {item.badge}
                     </span>
                   )}
@@ -556,17 +571,25 @@ export function DashboardPage() {
             </div>
           </aside>
 
-          {/* Workspace Main Column */}
+              {/* Workspace Main Column */}
           <div className="col-12 col-lg-9 space-y-5">
             {loading && !data ? (
               <LoadingSkeleton variant="kpis" count={4} />
             ) : data ? (
-              <>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={activeSection}
+                  initial={reducedMotion ? false : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={reducedMotion ? undefined : { opacity: 0, y: -4 }}
+                  transition={JUSOOR_TRANSITION.standard}
+                  className="space-y-5"
+                >
                 {/* KPI Strip */}
                 {activeSection === 'overview' && (
                   <>
-                    <div className="row g-3">
-                      <div className="col-6 col-xl-3">
+                    <StaggerGrid className="row g-3">
+                      <StaggerItem className="col-6 col-xl-3">
                         <StatCard
                           label={isAr ? 'المحفظة الافتراضية المتاحة' : 'Virtual Balance'}
                           value={formatVirtualCredits(
@@ -578,24 +601,24 @@ export function DashboardPage() {
                           icon="bi-wallet2"
                           accent="teal"
                         />
-                      </div>
-                      <div className="col-6 col-xl-3">
+                      </StaggerItem>
+                      <StaggerItem className="col-6 col-xl-3">
                         <StatCard
                           label={isAr ? 'الدورات المسجلة' : 'Enrolled Courses'}
                           value={data.enrollments.length}
                           icon="bi-journal-bookmark"
                           accent="navy"
                         />
-                      </div>
-                      <div className="col-6 col-xl-3">
+                      </StaggerItem>
+                      <StaggerItem className="col-6 col-xl-3">
                         <StatCard
                           label={isAr ? 'المهام والعروض' : 'Tasks & Offers'}
                           value={`${data.tasks.length} / ${data.receivedOffers.length}`}
                           icon="bi-briefcase"
                           accent="blue"
                         />
-                      </div>
-                      <div className="col-6 col-xl-3">
+                      </StaggerItem>
+                      <StaggerItem className="col-6 col-xl-3">
                         <StatCard
                           label={
                             isProvider
@@ -617,11 +640,11 @@ export function DashboardPage() {
                           icon={isProvider ? 'bi-cash-stack' : 'bi-calendar-check'}
                           accent="amber"
                         />
-                      </div>
-                    </div>
+                      </StaggerItem>
+                    </StaggerGrid>
 
                     <div className="jusoor-subcard p-3.5 flex flex-wrap items-center justify-between gap-3 bg-[#FFFBEB] border border-[#FDE68A]">
-                      <div className="text-xs text-[#78350F] space-y-0.5">
+                      <div className="text-sm text-[#78350F] space-y-0.5">
                         <div className="font-bold">
                           {VIRTUAL_WALLET_SHORT_DISCLAIMER_AR}
                           {isProvider && data.walletSummary
@@ -636,7 +659,7 @@ export function DashboardPage() {
                       <button
                         type="button"
                         onClick={() => setActiveSection('wallet')}
-                        className="btn-jusoor-outline px-3 py-1.5 text-xs bg-white cursor-pointer whitespace-nowrap"
+                        className="btn-jusoor-outline px-3.5 py-2 text-[15px] bg-white cursor-pointer whitespace-nowrap"
                       >
                         فتح المحفظة الافتراضية والسجل
                       </button>
@@ -661,7 +684,7 @@ export function DashboardPage() {
                   >
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <h2 className="font-display text-lg font-bold text-[#102A43] flex items-center gap-2 m-0">
+                        <h2 className="jusoor-section-title flex items-center gap-2 m-0">
                           <i
                             className="bi bi-journal-richtext text-[#0F766E]"
                             aria-hidden="true"
@@ -670,7 +693,7 @@ export function DashboardPage() {
                             إدارة دوراتي التدريبية ({providerCourses.length})
                           </span>
                         </h2>
-                        <p className="text-xs text-[#64748B] m-0 mt-0.5">
+                        <p className="text-[15px] text-[#64748B] m-0 mt-1">
                           أنشئ دوراتك مع رفع الغلاف المخصص، وتحديد المجال يدوياً، وإضافة وإعادة ترتيب الدروس أو حفظها كمسودات.
                         </p>
                       </div>
@@ -682,7 +705,7 @@ export function DashboardPage() {
                           setCourseModalOpen(true);
                         }}
                         data-testid="dashboard-create-course-btn"
-                        className="btn-jusoor-primary px-4 py-2 text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer"
+                        className="btn-jusoor-primary px-4 py-2 text-[15px] inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <i className="bi bi-plus-lg" aria-hidden="true" />
                         <span>إنشاء دورة جديدة</span>
@@ -716,7 +739,7 @@ export function DashboardPage() {
                             key={tab.code}
                             type="button"
                             onClick={() => setCourseStatusFilter(tab.code)}
-                            className={`jusoor-tab-btn px-3 py-1 text-xs cursor-pointer ${
+                            className={`jusoor-tab-btn px-3.5 py-1.5 text-sm cursor-pointer ${
                               courseStatusFilter === tab.code ? 'is-active' : ''
                             }`}
                           >
@@ -738,14 +761,14 @@ export function DashboardPage() {
                               setEditingCourse(null);
                               setCourseModalOpen(true);
                             }}
-                            className="btn-jusoor-primary px-4 py-2 text-xs cursor-pointer"
+                            className="btn-jusoor-primary px-4 py-2 text-[15px] cursor-pointer"
                           >
                             + إنشاء أول دورة
                           </button>
                         }
                       />
                     ) : filteredProviderCourses.length === 0 ? (
-                      <p className="text-xs text-[#64748B] py-3 text-center m-0">
+                      <p className="text-[15px] text-[#64748B] py-3 text-center m-0">
                         لا توجد دورات في هذا التصنيف حالياً.
                       </p>
                     ) : (
@@ -766,7 +789,7 @@ export function DashboardPage() {
                                   />
                                 </div>
                                 <div className="min-w-0 flex-1 space-y-1">
-                                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                  <div className="flex flex-wrap items-center gap-1.5 text-sm">
                                     <span
                                       className={`px-2 py-0.5 rounded font-bold ${
                                         course.status === 'PUBLISHED'
@@ -781,10 +804,10 @@ export function DashboardPage() {
                                       {course.fieldNameAr}
                                     </span>
                                   </div>
-                                  <h3 className="font-display text-sm font-bold text-[#102A43] m-0 line-clamp-2">
+                                  <h3 className="font-display text-base font-bold text-[#102A43] m-0 line-clamp-2">
                                     {course.title}
                                   </h3>
-                                  <div className="text-[11px] text-[#64748B] flex flex-wrap items-center gap-2">
+                                  <div className="text-sm text-[#64748B] flex flex-wrap items-center gap-2">
                                     <span>
                                       {LEVEL_LABELS_AR[course.level] ||
                                         course.level}
@@ -807,7 +830,7 @@ export function DashboardPage() {
                                 </div>
                               </div>
 
-                              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#EDF2F7]">
+                              <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-[#EDF2F7]">
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -815,7 +838,7 @@ export function DashboardPage() {
                                     setCourseModalOpen(true);
                                   }}
                                   data-testid={`edit-provider-course-${course.id}`}
-                                  className="btn-jusoor-primary px-3 py-1.5 text-xs cursor-pointer"
+                                  className="btn-jusoor-primary px-3.5 py-2 text-[15px] cursor-pointer"
                                 >
                                   تعديل الدورة والدروس
                                 </button>
@@ -830,7 +853,7 @@ export function DashboardPage() {
                                         'PUBLISHED'
                                       )
                                     }
-                                    className="btn-jusoor-outline px-3 py-1.5 text-xs cursor-pointer disabled:opacity-50"
+                                    className="btn-jusoor-outline px-3.5 py-2 text-[15px] cursor-pointer disabled:opacity-50"
                                   >
                                     {togglingCourseId === course.id
                                       ? 'جارٍ النشر...'
@@ -846,7 +869,7 @@ export function DashboardPage() {
                                         'DRAFT'
                                       )
                                     }
-                                    className="px-3 py-1.5 rounded-lg border border-[#DCE5F0] text-[#64748B] hover:bg-[#F8FBFF] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                                    className="px-3.5 py-2 rounded-lg border border-[#DCE5F0] text-[#64748B] hover:bg-[#F8FBFF] text-[15px] font-semibold cursor-pointer disabled:opacity-50"
                                   >
                                     إرجاع لمسودة
                                   </button>
@@ -854,7 +877,7 @@ export function DashboardPage() {
 
                                 <Link
                                   to={`/courses/${course.id}`}
-                                  className="btn-jusoor-outline px-3 py-1.5 text-xs ms-auto"
+                                  className="btn-jusoor-outline px-3.5 py-2 text-[15px] ms-auto"
                                 >
                                   معاينة
                                 </Link>
@@ -882,7 +905,7 @@ export function DashboardPage() {
                     data-testid="student-lesson-enrollments"
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <h2 className="font-display text-lg font-bold text-[#102A43] flex items-center gap-2 m-0">
+                      <h2 className="jusoor-section-title flex items-center gap-2 m-0">
                         <i className="bi bi-calendar-event text-[#247BA0]" aria-hidden="true" />
                         <span>
                           جلساتي الفردية والجماعية ({lessonEnrollments.length})
@@ -890,7 +913,7 @@ export function DashboardPage() {
                       </h2>
                       <Link
                         to="/providers"
-                        className="text-xs font-semibold text-[#0F766E] hover:underline"
+                        className="text-sm font-semibold text-[#0F766E] hover:underline"
                       >
                         تصفح الجلسات المتاحة للحجز
                       </Link>
@@ -920,7 +943,7 @@ export function DashboardPage() {
                             role="tab"
                             aria-selected={lessonFilter === f.code}
                             onClick={() => setLessonFilter(f.code)}
-                            className={`jusoor-tab-btn px-2.5 py-1 text-xs whitespace-nowrap cursor-pointer ${
+                            className={`jusoor-tab-btn px-3 py-1.5 text-sm whitespace-nowrap cursor-pointer ${
                               lessonFilter === f.code ? 'is-active' : ''
                             }`}
                           >
@@ -961,7 +984,7 @@ export function DashboardPage() {
                               }`}
                             >
                               <div className="space-y-1.5">
-                                <div className="flex flex-wrap items-center gap-2 text-xs">
+                                <div className="flex flex-wrap items-center gap-2 text-sm">
                                   <span className="font-bold text-[#102A43]">
                                     {SESSION_TYPE_LABELS_AR[item.sessionType] ||
                                       item.sessionType}
@@ -1025,11 +1048,11 @@ export function DashboardPage() {
                                   )}
                                 </div>
 
-                                <div className="text-sm font-bold text-[#102A43]">
+                                <div className="text-base font-bold text-[#102A43]">
                                   {item.title}
                                 </div>
 
-                                <div className="text-xs text-[#64748B] flex flex-wrap items-center gap-3">
+                                <div className="text-sm text-[#64748B] flex flex-wrap items-center gap-3">
                                   <span>
                                     المعلّم:{' '}
                                     {item.teacherUserId ? (
@@ -1064,7 +1087,7 @@ export function DashboardPage() {
                                 </div>
 
                                 {isOffline && item.location && (
-                                  <div className="text-xs text-[#172B4D] font-medium flex items-center gap-1">
+                                  <div className="text-sm text-[#172B4D] font-medium flex items-center gap-1">
                                     <i
                                       className="bi bi-geo-alt-fill text-[#0F766E] shrink-0"
                                       aria-hidden="true"
@@ -1088,7 +1111,7 @@ export function DashboardPage() {
                                       href={item.meetingUrl}
                                       target="_blank"
                                       rel="noreferrer"
-                                      className="btn-jusoor-primary px-3 py-1.5 text-xs"
+                                      className="btn-jusoor-primary px-3.5 py-2 text-[15px]"
                                     >
                                       دخول الجلسة
                                     </a>
@@ -1102,7 +1125,7 @@ export function DashboardPage() {
                                           item.enrollmentId
                                         )
                                       }
-                                      className="btn-jusoor-navy px-3 py-1.5 text-xs cursor-pointer"
+                                      className="btn-jusoor-navy px-3.5 py-2 text-[15px] cursor-pointer"
                                     >
                                       تأكيد إتمام الحصة وتحرير الأرباح
                                     </button>
@@ -1118,7 +1141,7 @@ export function DashboardPage() {
                                           amount: item.payment!.amount,
                                         })
                                       }
-                                      className="px-3 py-1.5 border border-[#FDE68A] bg-[#FFFBEB] text-[#92400E] hover:bg-[#FEF3C7] text-xs font-semibold rounded-[0.625rem] cursor-pointer"
+                                      className="px-3.5 py-2 border border-[#FDE68A] bg-[#FFFBEB] text-[#92400E] hover:bg-[#FEF3C7] text-[15px] font-semibold rounded-[0.625rem] cursor-pointer"
                                     >
                                       فتح نزاع
                                     </button>
@@ -1129,7 +1152,7 @@ export function DashboardPage() {
                                     onClick={() =>
                                       handleCancelLessonEnrollment(item.enrollmentId)
                                     }
-                                    className="px-3 py-1.5 border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2] text-xs font-semibold rounded-[0.625rem] inline-flex items-center gap-1 cursor-pointer"
+                                    className="px-3.5 py-2 border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2] text-[15px] font-semibold rounded-[0.625rem] inline-flex items-center gap-1.5 cursor-pointer"
                                   >
                                     <i className="bi bi-x-circle" aria-hidden="true" />
                                     <span>إلغاء واسترداد</span>
@@ -1157,20 +1180,20 @@ export function DashboardPage() {
                       >
                         <div className="jusoor-card p-4 p-sm-5 space-y-4 h-full">
                           <div className="flex items-center justify-between">
-                            <h2 className="font-display text-lg font-bold text-[#102A43] flex items-center gap-2 m-0">
+                            <h2 className="jusoor-card-title flex items-center gap-2 m-0">
                               <i className="bi bi-journal-bookmark text-[#247BA0]" aria-hidden="true" />
                               <span>دوراتي وتقدم التعلّم</span>
                             </h2>
                             <Link
                               to="/courses"
-                              className="text-xs font-semibold text-[#0F766E] hover:underline"
+                              className="text-sm font-semibold text-[#0F766E] hover:underline"
                             >
                               استكشف المزيد
                             </Link>
                           </div>
 
                           {data.enrollments.length === 0 ? (
-                            <p className="text-sm text-[#64748B] m-0">
+                            <p className="text-[15px] text-[#64748B] m-0">
                               لم تسجل في أي دورة بعد.
                             </p>
                           ) : (
@@ -1179,14 +1202,21 @@ export function DashboardPage() {
                                 <Link
                                   key={enr.enrollmentId}
                                   to={`/courses/${enr.courseId}`}
-                                  className="py-3 flex items-center justify-between gap-4 hover:bg-[#F5F8FC] px-2 rounded-lg transition-colors"
+                                  className="py-3 block hover:bg-[#F5F8FC] px-2.5 rounded-lg transition-colors space-y-1.5"
                                 >
-                                  <span className="text-sm font-semibold text-[#102A43]">
-                                    {enr.courseTitle}
-                                  </span>
-                                  <span className="text-xs font-mono-num text-[#0F766E] font-bold shrink-0">
-                                    {enr.completionPercent ?? 0}%
-                                  </span>
+                                  <div className="flex items-center justify-between gap-4">
+                                    <span className="text-[15px] font-semibold text-[#102A43] truncate">
+                                      {enr.courseTitle}
+                                    </span>
+                                    <span className="text-sm font-mono-num text-[#0F766E] font-bold shrink-0">
+                                      {enr.completionPercent ?? 0}%
+                                    </span>
+                                  </div>
+                                  <AnimatedProgressBar
+                                    percent={enr.completionPercent ?? 0}
+                                    heightClass="h-1.5"
+                                    colorClass="bg-[#247BA0]"
+                                  />
                                 </Link>
                               ))}
                             </div>
@@ -1194,19 +1224,19 @@ export function DashboardPage() {
 
                           <div className="pt-4 border-t border-[#DCE5F0] space-y-3">
                             <div className="flex items-center justify-between">
-                              <h3 className="font-display text-base font-bold text-[#102A43] flex items-center gap-2 m-0">
+                              <h3 className="jusoor-card-title flex items-center gap-2 m-0">
                                 <i className="bi bi-briefcase text-[#247BA0]" aria-hidden="true" />
                                 <span>مهامي التعليمية</span>
                               </h3>
                               <Link
                                 to="/tasks"
-                                className="text-xs font-semibold text-[#0F766E] hover:underline"
+                                className="text-sm font-semibold text-[#0F766E] hover:underline"
                               >
                                 سوق المهام
                               </Link>
                             </div>
                             {data.tasks.length === 0 ? (
-                              <p className="text-xs text-[#64748B] m-0">
+                              <p className="text-[15px] text-[#64748B] m-0">
                                 لم تنشر مهام تعليمية بعد.
                               </p>
                             ) : (
@@ -1217,10 +1247,10 @@ export function DashboardPage() {
                                     to={`/tasks/${t.id}`}
                                     className="py-2.5 flex items-center justify-between gap-3 hover:bg-[#F5F8FC] px-2 rounded-lg transition-colors"
                                   >
-                                    <span className="text-xs font-semibold text-[#172B4D] truncate">
+                                    <span className="text-[15px] font-semibold text-[#172B4D] truncate">
                                       {t.title}
                                     </span>
-                                    <span className="text-xs font-semibold text-[#0F766E] shrink-0">
+                                    <span className="text-sm font-semibold text-[#0F766E] shrink-0">
                                       {TASK_STATUS_LABELS_AR[t.status] || t.status}
                                     </span>
                                   </Link>
@@ -1244,7 +1274,7 @@ export function DashboardPage() {
                         {showNotifications && (
                           <div className="jusoor-card p-4 p-sm-5 space-y-3">
                             <div className="flex items-center justify-between gap-2">
-                              <h2 className="font-display text-lg font-bold text-[#102A43] flex items-center gap-2 m-0">
+                              <h2 className="jusoor-card-title flex items-center gap-2 m-0">
                                 <i className="bi bi-bell text-[#247BA0]" aria-hidden="true" />
                                 <span>أحدث الإشعارات</span>
                               </h2>
@@ -1253,7 +1283,7 @@ export function DashboardPage() {
                                   <button
                                     type="button"
                                     onClick={() => setActiveSection('notifications')}
-                                    className="text-xs font-semibold text-[#0F766E] hover:underline cursor-pointer"
+                                    className="text-sm font-semibold text-[#0F766E] hover:underline cursor-pointer"
                                   >
                                     عرض الكل ({data.notifications.length})
                                   </button>
@@ -1275,20 +1305,20 @@ export function DashboardPage() {
                         {showConsultations && (
                           <>
                             <div className="jusoor-card p-4 p-sm-5 space-y-3">
-                              <h2 className="font-display text-base font-bold text-[#102A43] flex items-center gap-2 m-0">
+                              <h2 className="jusoor-card-title flex items-center gap-2 m-0">
                                 <i className="bi bi-calendar3 text-[#247BA0]" aria-hidden="true" />
                                 <span>مواعيد الاستشارات المباشرة</span>
                               </h2>
                               {data.bookings.length === 0 ? (
-                                <p className="text-xs text-[#64748B] m-0">
+                                <p className="text-[15px] text-[#64748B] m-0">
                                   لا توجد حجوزات استشارات.
                                 </p>
                               ) : (
-                                <div className="divide-y divide-[#EDF2F7] text-xs">
+                                <div className="divide-y divide-[#EDF2F7] text-sm">
                                   {data.bookings.slice(0, 4).map((b) => (
                                     <div
                                       key={b.id}
-                                      className="py-2 flex justify-between gap-2"
+                                      className="py-2.5 flex justify-between gap-2"
                                     >
                                       <span className="font-medium text-[#172B4D] truncate">
                                         {b.topic}
@@ -1303,17 +1333,17 @@ export function DashboardPage() {
                             </div>
 
                             {data.certificates.length > 0 && (
-                              <div className="jusoor-card p-4 p-sm-5 space-y-2">
-                                <h2 className="font-display text-base font-bold text-[#102A43] flex items-center gap-2 m-0">
+                              <div className="jusoor-card p-4 p-sm-5 space-y-2.5">
+                                <h2 className="jusoor-card-title flex items-center gap-2 m-0">
                                   <i className="bi bi-award text-[#0F766E]" aria-hidden="true" />
                                   <span>الشهادات</span>
                                 </h2>
                                 {data.certificates.map((c) => (
                                   <div
                                     key={c.id}
-                                    className="text-xs text-[#172B4D] flex justify-between gap-2 py-1"
+                                    className="text-sm text-[#172B4D] flex justify-between gap-2 py-1"
                                   >
-                                    <span className="truncate">{c.title}</span>
+                                    <span className="truncate font-medium">{c.title}</span>
                                     <span className="font-mono-num text-[#64748B]">
                                       {c.credentialCode}
                                     </span>
@@ -1327,7 +1357,8 @@ export function DashboardPage() {
                     )}
                   </div>
                 )}
-              </>
+                </motion.div>
+              </AnimatePresence>
             ) : null}
           </div>
         </div>
@@ -1341,11 +1372,12 @@ export function DashboardPage() {
           setEditingCourse(null);
         }}
         onSaved={async (savedCourse) => {
-          setActionMsg(
+          const msg =
             savedCourse.status === 'PUBLISHED'
               ? `تم حفظ ونشر الدورة "${savedCourse.title}" بنجاح.`
-              : `تم حفظ الدورة "${savedCourse.title}" كمسودة.`
-          );
+              : `تم حفظ الدورة "${savedCourse.title}" كمسودة.`;
+          setActionMsg(msg);
+          showToast('success', msg);
           await loadDashboard();
         }}
       />
@@ -1358,6 +1390,7 @@ export function DashboardPage() {
         onClose={() => setSessionDisputeTarget(null)}
         onDisputeOpened={async (msg) => {
           setActionMsg(msg);
+          showToast('success', msg);
           await loadDashboard();
           await refreshUser();
         }}

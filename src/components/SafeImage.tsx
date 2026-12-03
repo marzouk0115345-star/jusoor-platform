@@ -28,7 +28,7 @@ export function SafeImage({
       >
         <i className="bi bi-book-half text-2xl text-[#0F766E] mb-2" aria-hidden="true" />
         {fallbackTitle && (
-          <span className="text-xs font-semibold text-[#102A43] line-clamp-2">
+          <span className="text-sm font-semibold text-[#102A43] line-clamp-2">
             {fallbackTitle}
           </span>
         )}
